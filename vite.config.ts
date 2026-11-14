@@ -33,6 +33,11 @@ const pwaOptions: Partial<VitePWAOptions> = {
     ],
   },
   workbox: {
+    // bundle utama memuat seluruh konten MDX (blog + portfolio + cheatsheet),
+    // jadi file JS bisa berukuran > 10MB
+    maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
+    // PDF sertifikat harus dilayani apa adanya — jangan dibungkus index.html
+    // (SPA fallback), kalau tidak view langsung ke home dan download kosong.
     navigateFallbackDenylist: [/^\/sertifikat\//],
   },
 }
