@@ -10,7 +10,7 @@ tags: [
   "prometheus", "grafana", "loki", "jaeger", "pgbouncer", "sqlx", "tokio"
 ]
 status: "ongoing"
-image: "/portofolio/microservice_superapp_go/microservice-super-app-go.png"
+image: "/portofolio/microservice-superapp_rust/super-overview.png"
 ---
 
 # Microservice Super App — A Federated Domain Platform in Rust
@@ -598,6 +598,8 @@ flowchart LR
 ```
 
 Each stack runs its own Prometheus, so no single instance holds the whole platform. Without `prom-stack-gateway`, a dashboard that spans two stacks renders **empty rather than wrong**, because no single Prometheus knows the answer.
+
+<img src="/portofolio/microservice-superapp_rust/super-overview.png" alt="Grafana SuperApp Overview: host memory used, total Rust application RSS per stack (ERP, ECOM, CORE, PAY, POS), top memory consumers, CPU and runtime, and active Rust service inventory" width="100%" />
 
 ```mermaid
 mindmap

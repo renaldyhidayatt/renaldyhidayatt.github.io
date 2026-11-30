@@ -6,7 +6,8 @@ import React, {
 } from 'react';
 
 type Theme =
-  | 'retro'
+  | 'retro-brutalism-dark'
+  | 'retro-brutalism-light'
   | 'light'
   | 'dark'
   | 'gruvbox-light'
@@ -44,14 +45,25 @@ interface ThemeProviderProps {
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(() => {
-    const saved = localStorage.getItem('theme') as Theme;
-    if (saved) return saved;
-    return 'retro';
+    const saved = localStorage.getItem('theme');
+    const validThemes: Theme[] = [
+      'light', 'dark',
+      'retro-brutalism-dark', 'retro-brutalism-light',
+      'gruvbox-light', 'gruvbox-dark',
+      'everforest-light', 'everforest-dark',
+      'tokyo-night', 'tokyo-storm', 'tokyo-moon',
+      'molokai-light', 'molokai-dark',
+      'catppuccin-latte', 'catppuccin-frappe',
+      'catppuccin-macchiato', 'catppuccin-mocha',
+    ];
+    if (saved && validThemes.includes(saved as Theme)) return saved as Theme;
+    return 'retro-brutalism-dark';
   });
 
   useEffect(() => {
     document.documentElement.classList.remove(
       'light', 'dark',
+      'retro-brutalism-dark', 'retro-brutalism-light',
       'gruvbox-light', 'gruvbox-dark',
       'everforest-light', 'everforest-dark',
       'tokyo-night', 'tokyo-storm', 'tokyo-moon',

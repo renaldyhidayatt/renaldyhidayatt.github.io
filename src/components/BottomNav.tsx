@@ -4,9 +4,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { useState } from 'react';
 
 const themes = [
-    { value: 'retro', label: 'Retro Brutalism', color: '#f1e8d3', border: '#29261f' },
     { value: 'light', label: 'Light', color: '#ffffff', border: '#e5e5e5' },
     { value: 'dark', label: 'Dark', color: '#1a1b26', border: '#414868' },
+    { value: 'retro-brutalism-dark', label: 'Retro Brutalism Dark', color: '#1c1b18', border: '#eee7d8' },
+    { value: 'retro-brutalism-light', label: 'Retro Brutalism Light', color: '#f1e8d3', border: '#29261f' },
     { value: 'gruvbox-light', label: 'Gruvbox Light', color: '#fbf1c7', border: '#d5c4a1' },
     { value: 'gruvbox-dark', label: 'Gruvbox Dark', color: '#282828', border: '#504945' },
     { value: 'everforest-light', label: 'Everforest Light', color: '#fdf6e3', border: '#e7e5d4' },

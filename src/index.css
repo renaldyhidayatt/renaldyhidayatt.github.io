@@ -3,51 +3,48 @@
 @tailwind utilities;
 
 /* =====================================================
-   RETRO BRUTALISM THEME
+   CLEAN MINIMAL LIGHT THEME (default)
    ===================================================== */
 
 :root {
-  /* shadcn tokens (HSL triplets) mapped to the retro palette */
-  --background: 42 52% 89%;
-  --foreground: 45 19% 12%;
-  --card: 42 100% 95%;
-  --card-foreground: 45 19% 12%;
-  --popover: 42 100% 95%;
-  --popover-foreground: 45 19% 12%;
-  --primary: 9 51% 38%;
-  --primary-foreground: 42 100% 95%;
-  --secondary: 85 22% 31%;
-  --secondary-foreground: 42 100% 95%;
-  --muted: 42 44% 83%;
-  --muted-foreground: 40 12% 40%;
-  --accent: 38 66% 52%;
-  --accent-foreground: 45 19% 12%;
-  --destructive: 9 51% 38%;
-  --destructive-foreground: 42 100% 95%;
-  --border: 42 14% 14%;
-  --input: 42 14% 14%;
-  --ring: 9 51% 38%;
-  --radius: 0rem;
+  /* shadcn tokens — clean white/blue minimal palette */
+  --background: 0 0% 98%;
+  --foreground: 220 13% 13%;
+  --card: 0 0% 100%;
+  --card-foreground: 220 13% 13%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 220 13% 13%;
+  --primary: 221 83% 53%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 14% 94%;
+  --secondary-foreground: 220 13% 13%;
+  --muted: 220 14% 94%;
+  --muted-foreground: 220 9% 46%;
+  --accent: 221 83% 53%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 13% 88%;
+  --input: 220 13% 88%;
+  --ring: 221 83% 53%;
+  --radius: 0.5rem;
 
-  /* Derived retro tokens (full colors). They reference the shadcn
-     triplets above, so they automatically follow whichever theme
-     class is active on <html>. badge-fill/ink is the vivid
-     highlight pair (amber in retro, primary in other themes). */
+  /* Derived tokens */
   --surface: hsl(var(--card));
   --surface-secondary: hsl(var(--muted));
-  --surface-dark: #252b20;
+  --surface-dark: #1e2130;
   --ink: hsl(var(--foreground));
-  --shadow: hsl(var(--border));
+  --shadow: hsl(220 13% 80%);
   --ink-muted: hsl(var(--muted-foreground));
-  --badge-fill: hsl(var(--accent));
-  --badge-ink: #181715;
-  --accent-light: color-mix(in srgb, hsl(var(--accent)) 55%, white);
-  --primary-hover: color-mix(in srgb, hsl(var(--primary)) 82%, black);
-  --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 82%, black);
+  --badge-fill: hsl(var(--primary));
+  --badge-ink: #ffffff;
+  --accent-light: color-mix(in srgb, hsl(var(--primary)) 12%, white);
+  --primary-hover: color-mix(in srgb, hsl(var(--primary)) 85%, black);
+  --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 90%, hsl(var(--primary)));
 
-  --terminal-background: #1f261c;
-  --terminal-text: #d9e3b8;
-  --terminal-muted: #8d9875;
+  --terminal-background: #0f1117;
+  --terminal-text: #e2e8f0;
+  --terminal-muted: #64748b;
 
   --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Courier New", monospace;
@@ -72,12 +69,7 @@
 
     @apply bg-background text-foreground;
 
-    font-family: var(--font-mono);
-
-    background-image:
-      linear-gradient(hsl(var(--border) / 0.06) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--border) / 0.06) 1px, transparent 1px);
-    background-size: 24px 24px;
+    font-family: var(--font-sans);
 
     overflow-x: hidden;
   }
@@ -110,45 +102,76 @@
 }
 
 /* =====================================================
-   ALTERNATIVE THEMES
+   THEME PALETTES
    Kept unlayered (same as :root) so they override the
-   retro default by source order. Retro brutalism is the
-   :root default.
+   :root default by source order. :root is the clean light
+   theme; retro-brutalism-* add the brutalist look.
    ===================================================== */
 
-.light,
-.retro {
-  --background: 42 52% 89%;
-  --foreground: 45 19% 12%;
-  --card: 42 100% 95%;
-  --card-foreground: 45 19% 12%;
-  --popover: 42 100% 95%;
-  --popover-foreground: 45 19% 12%;
-  --primary: 9 51% 38%;
-  --primary-foreground: 42 100% 95%;
-  --secondary: 85 22% 31%;
-  --secondary-foreground: 42 100% 95%;
-  --muted: 42 44% 83%;
-  --muted-foreground: 40 12% 40%;
-  --accent: 38 66% 52%;
-  --accent-foreground: 45 19% 12%;
-  --destructive: 9 51% 38%;
-  --destructive-foreground: 42 100% 95%;
-  --border: 45 19% 12%;
-  --input: 45 19% 12%;
-  --ring: 9 51% 38%;
-  --radius: 0rem;
+/* Clean minimal light — unchanged */
+.light {
+  --background: 0 0% 98%;
+  --foreground: 220 13% 13%;
+  --card: 0 0% 100%;
+  --card-foreground: 220 13% 13%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 220 13% 13%;
+  --primary: 221 83% 53%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 14% 94%;
+  --secondary-foreground: 220 13% 13%;
+  --muted: 220 14% 94%;
+  --muted-foreground: 220 9% 46%;
+  --accent: 221 83% 53%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 13% 88%;
+  --input: 220 13% 88%;
+  --ring: 221 83% 53%;
+  --radius: 0.5rem;
 
-  /* vivid highlight pair for retro components */
-  --badge-fill: hsl(var(--accent));
-  --badge-ink: #181715;
-  --accent-light: color-mix(in srgb, hsl(var(--accent)) 55%, white);
-  --primary-hover: color-mix(in srgb, hsl(var(--primary)) 82%, black);
-  --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 82%, black);
-  --shadow: hsl(var(--border));
+  --badge-fill: hsl(var(--primary));
+  --badge-ink: #ffffff;
+  --accent-light: color-mix(in srgb, hsl(var(--primary)) 12%, white);
+  --primary-hover: color-mix(in srgb, hsl(var(--primary)) 85%, black);
+  --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 90%, hsl(var(--primary)));
+  --shadow: hsl(220 13% 80%);
 }
 
+/* Clean minimal dark */
 .dark {
+  --background: 222 22% 10%;
+  --foreground: 210 20% 94%;
+  --card: 222 20% 14%;
+  --card-foreground: 210 20% 94%;
+  --popover: 222 20% 14%;
+  --popover-foreground: 210 20% 94%;
+  --primary: 217 91% 60%;
+  --primary-foreground: 222 22% 10%;
+  --secondary: 217 18% 20%;
+  --secondary-foreground: 210 20% 94%;
+  --muted: 217 18% 20%;
+  --muted-foreground: 215 14% 60%;
+  --accent: 217 18% 20%;
+  --accent-foreground: 210 20% 94%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 210 20% 94%;
+  --border: 217 16% 26%;
+  --input: 217 16% 26%;
+  --ring: 217 91% 60%;
+  --radius: 0.5rem;
+
+  --badge-fill: hsl(var(--primary));
+  --badge-ink: #0d1117;
+  --accent-light: color-mix(in srgb, hsl(var(--primary)) 18%, hsl(var(--card)));
+  --primary-hover: color-mix(in srgb, hsl(var(--primary)) 85%, white);
+  --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 82%, white);
+  --shadow: #000000;
+}
+
+/* Retro Brutalism Dark — explicit theme name */
+.retro-brutalism-dark {
   --background: 40 10% 11%;
   --foreground: 42 45% 90%;
   --card: 40 8% 16%;
@@ -170,6 +193,11 @@
   --ring: 10 75% 52%;
   --radius: 0rem;
 
+  --surface: hsl(var(--card));
+  --surface-secondary: hsl(var(--muted));
+  --ink: hsl(var(--foreground));
+  --ink-muted: hsl(var(--muted-foreground));
+
   /* vivid highlight pair for retro components */
   --badge-fill: hsl(var(--accent));
   --badge-ink: #181715;
@@ -177,6 +205,44 @@
   --primary-hover: color-mix(in srgb, hsl(var(--primary)) 82%, white);
   --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 82%, white);
   --shadow: #000000;
+}
+
+/* Retro Brutalism Light — bright paper, black ink, hard shadow,
+   square corners. Same brutalist language as the dark variant. */
+.retro-brutalism-light {
+  --background: 42 52% 89%;
+  --foreground: 45 19% 12%;
+  --card: 42 100% 95%;
+  --card-foreground: 45 19% 12%;
+  --popover: 42 100% 95%;
+  --popover-foreground: 45 19% 12%;
+  --primary: 9 51% 38%;
+  --primary-foreground: 42 100% 95%;
+  --secondary: 85 22% 31%;
+  --secondary-foreground: 42 100% 95%;
+  --muted: 42 44% 83%;
+  --muted-foreground: 40 12% 40%;
+  --accent: 38 66% 52%;
+  --accent-foreground: 45 19% 12%;
+  --destructive: 9 51% 38%;
+  --destructive-foreground: 42 100% 95%;
+  --border: 45 19% 12%;
+  --input: 45 19% 12%;
+  --ring: 9 51% 38%;
+  --radius: 0rem;
+
+  --surface: hsl(var(--card));
+  --surface-secondary: hsl(var(--muted));
+  --ink: hsl(var(--foreground));
+  --ink-muted: hsl(var(--muted-foreground));
+
+  /* vivid highlight pair for retro components */
+  --badge-fill: hsl(var(--accent));
+  --badge-ink: #181715;
+  --accent-light: color-mix(in srgb, hsl(var(--accent)) 55%, white);
+  --primary-hover: color-mix(in srgb, hsl(var(--primary)) 82%, black);
+  --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 82%, black);
+  --shadow: hsl(var(--border));
 }
 
   .gruvbox-light {
@@ -531,16 +597,13 @@
   }
 
 /* =====================================================
-   BRUTALIST BORDER OVERRIDE (all themes)
-   Retro brutalism is the design language everywhere: every
-   theme gets the same hard, high-contrast 2px ink outline.
-   Border/input tokens follow the theme ink (foreground), and
-   corners stay sharp so the retro-* treatment reads through
-   shadcn components and legacy pages alike.
+   BRUTALIST BORDER OVERRIDE (retro & alternative themes)
+   Retro and alternative themes get the same hard, high-contrast ink
+   outline. Clean light/dark themes keep their own border and radius.
    ===================================================== */
 
-.light,
-.dark,
+.retro-brutalism-dark,
+.retro-brutalism-light,
 .gruvbox-light,
 .gruvbox-dark,
 .everforest-light,
@@ -559,10 +622,22 @@
   --radius: 0rem;
 }
 
-/* Sharp corners everywhere — the retro brutalist border reads
-   wrong on rounded boxes, so flatten all radius utilities except
-   deliberate circles (rounded-full). */
-[class*="rounded-"]:not([class*="rounded-full"]) {
+/* Sharp corners for retro themes only */
+.retro-brutalism-dark [class*="rounded-"]:not([class*="rounded-full"]),
+.retro-brutalism-light [class*="rounded-"]:not([class*="rounded-full"]),
+.gruvbox-light [class*="rounded-"]:not([class*="rounded-full"]),
+.gruvbox-dark [class*="rounded-"]:not([class*="rounded-full"]),
+.everforest-light [class*="rounded-"]:not([class*="rounded-full"]),
+.everforest-dark [class*="rounded-"]:not([class*="rounded-full"]),
+.tokyo-night [class*="rounded-"]:not([class*="rounded-full"]),
+.tokyo-storm [class*="rounded-"]:not([class*="rounded-full"]),
+.tokyo-moon [class*="rounded-"]:not([class*="rounded-full"]),
+.molokai-light [class*="rounded-"]:not([class*="rounded-full"]),
+.molokai-dark [class*="rounded-"]:not([class*="rounded-full"]),
+.catppuccin-latte [class*="rounded-"]:not([class*="rounded-full"]),
+.catppuccin-frappe [class*="rounded-"]:not([class*="rounded-full"]),
+.catppuccin-macchiato [class*="rounded-"]:not([class*="rounded-full"]),
+.catppuccin-mocha [class*="rounded-"]:not([class*="rounded-full"]) {
   border-radius: 0 !important;
 }
 
@@ -576,23 +651,25 @@
   }
 
   .retro-shadow {
-    box-shadow: 5px 5px 0 var(--shadow);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.05);
   }
 
   .retro-shadow-sm {
-    box-shadow: 3px 3px 0 var(--shadow);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
   }
 
   .retro-shadow-lg {
-    box-shadow: 8px 8px 0 var(--shadow);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.10), 0 2px 4px rgba(0,0,0,0.06);
   }
 
   .retro-card {
-    border: 2px solid var(--ink);
+    border: 1px solid hsl(var(--border));
 
     background: var(--surface);
 
-    box-shadow: 5px 5px 0 var(--shadow);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.05);
+
+    border-radius: 0.5rem;
 
     transition:
       transform 160ms ease,
@@ -601,17 +678,19 @@
   }
 
   .retro-card:hover {
-    transform: translate(-3px, -3px);
+    transform: translateY(-2px);
 
-    box-shadow: 8px 8px 0 var(--shadow);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.10), 0 2px 6px rgba(0,0,0,0.06);
   }
 
   .retro-panel {
-    border: 2px solid var(--ink);
+    border: 1px solid hsl(var(--border));
 
     background: var(--surface-secondary);
 
-    box-shadow: 4px 4px 0 var(--shadow);
+    border-radius: 0.5rem;
+
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
   }
 
   .retro-badge {
@@ -620,21 +699,21 @@
 
     gap: 0.45rem;
 
-    border: 2px solid var(--ink);
+    border: none;
 
-    background: var(--badge-fill);
+    background: var(--accent-light);
 
-    color: var(--badge-ink) !important;
+    color: hsl(var(--primary)) !important;
 
-    padding: 0.4rem 0.75rem;
+    padding: 0.3rem 0.7rem;
 
-    box-shadow: 2px 2px 0 var(--shadow);
+    border-radius: 999px;
 
     font-size: 0.72rem;
-    font-weight: 800;
+    font-weight: 600;
 
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
   }
 
   .bg-badge {
@@ -647,7 +726,7 @@
 
     gap: 0.45rem;
 
-    border: 2px solid var(--ink);
+    border: 1px solid hsl(var(--border));
 
     background: var(--surface);
 
@@ -655,16 +734,16 @@
 
     padding: 0.3rem 0.6rem;
 
-    box-shadow: 2px 2px 0 var(--shadow);
+    border-radius: 0.375rem;
 
     font-size: 0.68rem;
-    font-weight: 800;
+    font-weight: 600;
 
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
   }
 
-  /* ── Brutalist buttons ── */
+  /* ── Clean buttons ── */
 
   .retro-btn {
     display: inline-flex;
@@ -673,20 +752,22 @@
 
     gap: 0.5rem;
 
-    border: 2px solid var(--ink);
+    border: none;
 
     background: hsl(var(--primary));
     color: hsl(var(--primary-foreground));
 
-    padding: 0.75rem 1.5rem;
+    padding: 0.65rem 1.5rem;
 
-    box-shadow: 4px 4px 0 var(--shadow);
+    border-radius: 0.5rem;
 
-    font-size: 0.75rem;
-    font-weight: 800;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
 
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
+    font-size: 0.8rem;
+    font-weight: 600;
+
+    text-transform: none;
+    letter-spacing: 0.01em;
 
     cursor: pointer;
 
@@ -697,22 +778,24 @@
   }
 
   .retro-btn:hover {
-    transform: translate(-2px, -2px);
+    transform: translateY(-1px);
 
-    box-shadow: 6px 6px 0 var(--shadow);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
 
     background-color: var(--primary-hover);
   }
 
   .retro-btn:active {
-    transform: translate(2px, 2px);
+    transform: translateY(0);
 
-    box-shadow: 0 0 0 var(--shadow);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
   }
 
   .retro-btn-secondary {
     background: var(--surface);
     color: hsl(var(--foreground));
+    border: 1px solid hsl(var(--border));
+    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
   }
 
   .retro-btn-secondary:hover {
@@ -725,22 +808,20 @@
   }
 
   .retro-btn-accent:hover {
-    background-color: var(--badge-fill);
+    background-color: var(--primary-hover);
   }
 
-  /* ── Chunky highlighted text ── */
+  /* ── Highlighted text ── */
 
   .retro-highlight {
     display: inline-block;
 
-    padding: 0 0.3em;
+    padding: 0.1em 0.4em;
 
-    border: 2px solid var(--ink);
+    background: var(--accent-light);
+    color: hsl(var(--primary));
 
-    background: var(--badge-fill);
-    color: var(--badge-ink);
-
-    box-shadow: 0.08em 0.08em 0 var(--shadow);
+    border-radius: 0.25rem;
   }
 
   /* ── Terminal ── */
@@ -750,12 +831,14 @@
 
     overflow: hidden;
 
-    border: 3px solid var(--ink);
+    border: 1px solid hsl(var(--border));
 
     background: var(--terminal-background);
     color: var(--terminal-text);
 
-    box-shadow: 7px 7px 0 var(--shadow);
+    border-radius: 0.5rem;
+
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
   }
 
   .retro-terminal::after {
@@ -784,10 +867,10 @@
 
     gap: 0.4rem;
 
-    border-bottom: 2px solid var(--ink);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
 
-    background: var(--surface-secondary);
-    color: var(--ink);
+    background: rgba(255,255,255,0.04);
+    color: var(--terminal-muted);
 
     padding: 0.5rem 0.75rem;
 
@@ -803,7 +886,7 @@
     width: 0.55rem;
     height: 0.55rem;
 
-    border: 1px solid var(--ink);
+    border-radius: 50%;
 
     background: var(--badge-fill);
   }

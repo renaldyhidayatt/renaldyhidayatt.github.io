@@ -1,4 +1,4 @@
-import { ShieldCheck, ShieldAlert, Swords, Award } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Swords, Award, Brain, Network, Code, FileSearch, Shield } from "lucide-react";
 
 export type Certificate = {
     slug: string;
@@ -40,6 +40,66 @@ export const CERTIFICATES: Certificate[] = [
         description:
             "Recognition as a cybersecurity educator professional, covering offensive security teaching and red team fundamentals.",
         icon: Swords,
+    },
+    {
+        slug: "certified-grc-professional",
+        file: "cgrcp.pdf",
+        title: "Certified GRC Professional (CGRCP)",
+        issuer: "Red Team Leaders",
+        year: "2026",
+        description:
+            "Governance, Risk Management, and Compliance foundations: frameworks, risk assessment methodologies, and compliance strategies for modern organizations.",
+        icon: Shield,
+    },
+    {
+        slug: "certified-llm-security-expert",
+        file: "cllmse.pdf",
+        title: "Certified LLM Security Expert (CLLMSE)",
+        issuer: "Red Team Leaders",
+        year: "2026",
+        description:
+            "Advanced hands-on certification covering Large Language Model vulnerabilities, OWASP Top 10 for LLMs, agent architectures, red-teaming with MITRE ATLAS, and AI defense pipelines.",
+        icon: Brain,
+    },
+    {
+        slug: "certified-llm-security-professional",
+        file: "cllmsp.pdf",
+        title: "Certified LLM Security Professional (CLLMSP)",
+        issuer: "Red Team Leaders",
+        year: "2026",
+        description:
+            "Comprehensive knowledge of LLM risk governance, defense strategies, and secure LLM deployment across enterprise environments.",
+        icon: Brain,
+    },
+    {
+        slug: "certified-network-security-fundamentals",
+        file: "cnsf.pdf",
+        title: "Certified Network Security Fundamentals (CNSF)",
+        issuer: "Red Team Leaders",
+        year: "2026",
+        description:
+            "Fundamentals of network protocols, traffic analysis, perimeter defense, and core security principles for network infrastructure.",
+        icon: Network,
+    },
+    {
+        slug: "certified-security-code-review-beginners",
+        file: "cscrb.pdf",
+        title: "Certified Security Code Review Beginners (CSCRB)",
+        issuer: "Red Team Leaders",
+        year: "2026",
+        description:
+            "Practical secure coding principles and code review fundamentals: identifying vulnerabilities in source code for developers and security analysts.",
+        icon: Code,
+    },
+    {
+        slug: "certified-threat-intelligence-governance-analyst",
+        file: "ctiga.pdf",
+        title: "Certified Threat Intelligence & Governance Analyst (CTIGA)",
+        issuer: "Red Team Leaders",
+        year: "2026",
+        description:
+            "Designing, managing, and operationalizing threat intelligence programs aligned with governance, risk management, and strategic security objectives.",
+        icon: FileSearch,
     },
     {
         slug: "ccna-switching-routing-wireless",
