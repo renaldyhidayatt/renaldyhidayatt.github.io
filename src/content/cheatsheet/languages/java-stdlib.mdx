@@ -1,0 +1,3817 @@
+---
+title: "Java — Stdlib Snippets"
+description: "40 runnable stdlib snippets for Java 21 (LTS), each section a complete file with the package or header it demonstrates."
+date: "2026-10-22"
+created_at: "2026-10-22"
+updated_at: "2026-10-22"
+status: "verified"
+version: "Java 21 (LTS)"
+order: 12.1
+tags:
+  - java
+  - language
+  - stdlib
+  - jvm
+  - snippets
+---
+
+# Java — Stdlib Snippets
+
+Runnable single-file examples for the JDK standard library: language core (`Object`, records, sealed types, enums), collections and streams, `java.time`, I/O and NIO, concurrency, `java.net.http`, `java.security`, and `java.util`.
+
+Each section is a complete file you can compile as-is. The heading is the editor trigger prefix (searchable), the quote is the intent, and the block is the code.
+
+---
+
+## `java:lang-types`
+
+> Primitif vs wrapper, autoboxing cache -128..127, overflow, Math.addExact, var.
+
+```java
+class LangTypes {
+    static void println(Object o) { System.out.println(o); }
+
+    public static void main(String[] args) {
+        // 8 primitif + ukurannya (byte, short, int, long, float, double, char, boolean)
+        println("byte " + Byte.BYTES + " short " + Short.BYTES + " int " + Integer.BYTES
+                + " long " + Long.BYTES + " char " + Character.BYTES);
+        println("int  " + Integer.MIN_VALUE + ".." + Integer.MAX_VALUE);
+        println("long " + Long.MIN_VALUE + ".." + Long.MAX_VALUE);
+
+        // Autoboxing memakai cache Integer -128..127: == bisa true di sini...
+        Integer a = 127, b = 127;
+        println("127 == 127 ? " + (a == b));      // true, objek sama dari cache
+        Integer c = 128, d = 128;
+        println("128 == 128 ? " + (c == d));      // false, objek berbeda
+        println("equals 128 ? " + c.equals(d));   // selalu pakai equals untuk wrapper
+        println("Boolean cache " + (Boolean.valueOf(true) == Boolean.valueOf(true)));
+
+        // Konversi string <-> angka
+        int n = Integer.parseInt("42");
+        long l = Long.parseLong(" 42 ".trim());
+        double x = Double.parseDouble("3.14");
+        println("parse " + n + " " + l + " " + x);
+        println("Integer.toBinaryString " + Integer.toBinaryString(255)
+                + " toHexString " + Integer.toHexString(255)
+                + " toUnsignedString " + Integer.toUnsignedString(-1));
+        println("Character.digit('f',16) " + Character.digit('f', 16));
+        try {
+            Integer.parseInt("4a");
+        } catch (NumberFormatException e) {
+            println("NumberFormatException: " + e.getMessage());
+        }
+
+        // Overflow diam-diam pada primitif
+        int max = Integer.MAX_VALUE;
+        println("MAX+1 = " + (max + 1));
+        try {
+            println(Math.addExact(max, 1));
+        } catch (ArithmeticException e) {
+            println("addExact -> " + e.getMessage());
+        }
+        println("multiplyExact ok " + Math.multiplyExact(1_000, 1_000));
+        try {
+            Math.multiplyExact(Integer.MAX_VALUE, 2);
+        } catch (ArithmeticException e) {
+            println("multiplyExact overflow -> " + e.getMessage());
+        }
+        println("floorDiv -7/2 = " + (-7 / 2) + " floorDiv " + Math.floorDiv(-7, 2)
+                + " floorMod " + Math.floorMod(-7, 2));
+
+        // Pebandingan double: jangan ==
+        println("0.1+0.2 == 0.3 ? " + (0.1 + 0.2 == 0.3));
+        println("epsilon " + (Math.abs(0.1 + 0.2 - 0.3) < 1e-9));
+
+        // char vs int: char adalah bilangan 16-bit
+        char ch = 'A';
+        println("'A'+1 = " + (ch + 1) + " cast " + (char) (ch + 1));
+
+        // Casting sempit memotong bit
+        int big = 300;
+        println("(byte)300 = " + (byte) big + " (char)65 = " + (char) 65);
+
+        // var: inference saat compile, tetap statis
+        var list = java.util.List.of("a", "b");
+        var total = 1 + 2L;
+        println("var " + list.getClass().getSimpleName() + " " + total);
+    }
+}
+```
+
+---
+
+## `java:lang-string`
+
+> String immutable, StringBuilder, text block, strip/isBlank/repeat, formatted, intern.
+
+```java
+class LangString {
+    public static void main(String[] args) {
+        // String immutable: setiap hasil operasi adalah objek baru
+        String s = "Halo";
+        String t = s.concat(", Dunia");
+        System.out.println(s + " | " + t + " | sama objek? " + (s == "Halo"));
+
+        String p = "Halo";
+        System.out.println("literal intern: " + (s == p));           // true, string pool
+        System.out.println("new String: " + (s == new String("Halo"))); // false
+        System.out.println("intern: " + (s == new String("Halo").intern()));
+        System.out.println("equals: " + s.equals(new String("Halo")));
+
+        // Null-safe comparison
+        String nul = null;
+        System.out.println("Objects.equals(null,\"x\") " + java.util.Objects.equals(nul, "x"));
+
+        // Modifikasi umum
+        String kotor = "  Java 21  ";
+        System.out.println("[" + kotor.strip() + "] [" + kotor.trim() + "]");
+        System.out.println("isBlank(\"  \") " + "  ".isBlank());
+        System.out.println("repeat " + "ab".repeat(3));
+        System.out.println("toUpperCase(ROOT) " + "i".toUpperCase(java.util.Locale.ROOT)
+                + " vs default " + "i".toUpperCase()); // i -> I vs İ di locale Turki
+        System.out.println("substring " + "abcdef".substring(2, 4) + " length " + "abcdef".length());
+        System.out.println("indexOf " + "a,b,c".indexOf(',') + " lastIndexOf " + "a,b,c".lastIndexOf(','));
+        System.out.println("split " + java.util.Arrays.toString("a,b,,c".split(","))
+                + " limit -1 " + java.util.Arrays.toString("a,b,,c".split(",", -1)));
+        System.out.println("chars count " + "halo".chars().count());
+        System.out.println("isEmpty " + "".isEmpty() + " isBlank " + "   ".isBlank());
+
+        // StringBuilder untuk loop; jangan konkatenasi di loop
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 5; i++) {
+            sb.append(i).append(i == 4 ? "" : "-");
+        }
+        System.out.println("builder " + sb);
+        System.out.println("reverse " + new StringBuilder("abc").reverse());
+        System.out.println("insert/delete " + new StringBuilder("abc").insert(1, "XY").deleteCharAt(0));
+
+        // Java 15+: text block, indentasi menentukan isi
+        String json = """
+                {
+                  "nama": "Budi",
+                  "umur": 30
+                }""";
+        System.out.println(json);
+        System.out.println("lines " + json.lines().count());
+
+        // formatted (Java 15+) dan format spec
+        System.out.println("%s %d %05.2f".formatted("x", 7, Math.PI));
+        System.out.println(String.join("/", "2024", "01", "31"));
+
+        // Unicode: length menghitung char (UTF-16 unit), bukan code point
+        String emoji = "👍";
+        System.out.println("length " + emoji.length() + " codePoints " + emoji.codePointCount(0, emoji.length())
+                + " bytes " + emoji.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+    }
+}
+```
+
+---
+
+## `java:lang-object`
+
+> Kontrak equals/hashCode/toString, Objects helper, clone vs copy, hashCode di HashMap.
+
+```java
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
+class LangObject {
+    static final class Uang {
+        final long nilai;
+        final String mata;
+
+        Uang(long nilai, String mata) {
+            this.nilai = nilai;
+            this.mata = Objects.requireNonNull(mata);
+        }
+
+        @Override public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Uang other)) return false;   // pattern matching instanceof (16+)
+            return nilai == other.nilai && mata.equals(other.mata);
+        }
+
+        @Override public int hashCode() {
+            return Objects.hash(nilai, mata);
+        }
+
+        @Override public String toString() {
+            return "%d %s".formatted(nilai, mata);
+        }
+    }
+
+    // Kelas tanpa equals: identitas objek
+    static final class TanpaEquals {
+        int v = 1;
+    }
+
+    static final class SalinTakDalam implements Cloneable {
+        int[] data = {1, 2, 3};
+        @Override public SalinTakDalam clone() throws CloneNotSupportedException {
+            SalinTakDalam c = (SalinTakDalam) super.clone(); // shallow: array masih dipakai bersama
+            c.data = data.clone();                           // deep copy manual
+            return c;
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Uang a = new Uang(1000, "IDR");
+        Uang b = new Uang(1000, "IDR");
+        System.out.println("equals " + a.equals(b) + " hash sama " + (a.hashCode() == b.hashCode()));
+        System.out.println("toString " + a);
+
+        Map<Uang, String> map = new HashMap<>();
+        map.put(a, "kopi");
+        System.out.println("lookup pakai key baru: " + map.get(b)); // ketemu karena equals+hashCode
+
+        TanpaEquals x = new TanpaEquals(), y = new TanpaEquals();
+        System.out.println("tanpa equals: " + x.equals(y) + " (" + x.hashCode() + " vs " + y.hashCode() + ")");
+
+        System.out.println("identity " + Objects.equals(null, null) + " "
+                + Objects.hashCode(null) + " " + Objects.toString(null, "default"));
+
+        SalinTakDalam asli = new SalinTakDalam();
+        SalinTakDalam tiruan = asli.clone();
+        tiruan.data[0] = 99;
+        System.out.println("deep copy: asli " + asli.data[0] + " tiruan " + tiruan.data[0]);
+
+        // getClass vs instanceof
+        Object o = "teks";
+        System.out.println("getClass " + o.getClass().getName()
+                + " instanceof CharSequence " + (o instanceof CharSequence)
+                + " instanceof Number " + (o instanceof Number));
+
+        // equals pada array = identitas, bukan isi
+        int[] arr1 = {1, 2}, arr2 = {1, 2};
+        System.out.println("arr equals " + arr1.equals(arr2) + " Arrays.equals " + java.util.Arrays.equals(arr1, arr2));
+    }
+}
+```
+
+---
+
+## `java:lang-record-sealed`
+
+> record (value object), sealed interface + permits, pattern matching switch (Java 21).
+
+```java
+class LangRecordSealed {
+    record Titik(int x, int y) {
+        // compact constructor untuk validasi
+        Titik {
+            if (x < 0 || y < 0) throw new IllegalArgumentException("koordinat negatif");
+        }
+        double jarak(Titik o) { return Math.hypot(o.x - x, o.y - y); }
+    }
+
+    sealed interface Bentuk permits Lingkaran, Persegi, Segitiga {}
+    record Lingkaran(double r) implements Bentuk {}
+    record Persegi(double sisi) implements Bentuk {}
+    record Segitiga(double a, double b, double c) implements Bentuk {}
+
+    static double luas(Bentuk bentuk) {
+        // switch pattern matching lengkap tanpa default: compiler tahu semua subtipe
+        return switch (bentuk) {
+            case Lingkaran(double r) -> Math.PI * r * r;
+            case Persegi(double s) -> s * s;
+            case Segitiga(double x, double y, double z) -> {
+                double p = (x + y + z) / 2;
+                yield Math.sqrt(p * (p - x) * (p - y) * (p - z)); // Heron
+            }
+        };
+    }
+
+    static String klasifikasi(Object o) {
+        return switch (o) {
+            case null -> "null";
+            case Integer i when i < 0 -> "int negatif " + i;
+            case Integer i -> "int " + i;
+            case String s when s.isEmpty() -> "string kosong";
+            case String s -> "string " + s;
+            case Titik(int x, var y) -> "titik " + x + "," + y;   // record deconstruction
+            case int[] arr -> "array panjang " + arr.length;
+            default -> "lain: " + o.getClass().getSimpleName();
+        };
+    }
+
+    public static void main(String[] args) {
+        Titik t = new Titik(3, 4);
+        System.out.println("record " + t + " akses " + t.x() + " hash " + t.hashCode());
+        System.out.println("equals record " + t.equals(new Titik(3, 4)));
+        System.out.println("jarak " + t.jarak(new Titik(0, 0)));
+        try {
+            new Titik(-1, 0);
+        } catch (IllegalArgumentException e) {
+            System.out.println("validasi di compact ctor: " + e.getMessage());
+        }
+
+        Bentuk[] semua = {new Lingkaran(1), new Persegi(2), new Segitiga(3, 4, 5)};
+        for (Bentuk b : semua) {
+            System.out.printf("%-10s luas %.3f%n", b.getClass().getSimpleName(), luas(b));
+        }
+
+        Object[] data = {null, -5, 42, "", "halo", t, new int[]{1, 2}, 3.5};
+        for (Object o : data) System.out.println("  " + klasifikasi(o));
+
+        // record bisa punya static field/method, tapi tidak instance field tambahan
+        System.out.println("instanceof record " + (t instanceof Titik));
+    }
+}
+```
+
+---
+
+## `java:lang-enum`
+
+> Enum dengan field dan method, values/valueOf, EnumSet/EnumMap, switch, ordinal bahaya.
+
+```java
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+
+class LangEnum {
+    enum Status {
+        BARU(1), DIPROSES(2), SELESAI(3), BATAL(-1) {
+            @Override String label() { return "dibatalkan"; }
+        };
+
+        private final int kode;
+        Status(int kode) { this.kode = kode; }
+        int kode() { return kode; }
+        String label() { return name().toLowerCase(); }
+
+        static Status dariKode(int kode) {
+            for (Status s : values()) if (s.kode == kode) return s;
+            throw new IllegalArgumentException("kode tak dikenal: " + kode);
+        }
+    }
+
+    // Enum bisa implements interface
+    interface Berat { double gram(); }
+    enum Ukuran implements Berat {
+        KECIL(50), SEDANG(150), BESAR(400);
+        private final double g;
+        Ukuran(double g) { this.g = g; }
+        @Override public double gram() { return g; }
+    }
+
+    public static void main(String[] args) {
+        System.out.println("name " + Status.DIPROSES.name() + " ordinal " + Status.DIPROSES.ordinal()
+                + " kode " + Status.DIPROSES.kode() + " label " + Status.DIPROSES.label());
+        System.out.println("override per konstanta: " + Status.BATAL.label());
+        System.out.println("valueOf " + Status.valueOf("SELESAI") + " dariKode(2) " + Status.dariKode(2));
+        System.out.println("values " + java.util.Arrays.toString(Status.values()));
+        System.out.println("identitas: enum adalah singleton " + (Status.BARU == Status.valueOf("BARU")));
+
+        // ordinal rapuh: bergantung urutan deklarasi, jangan disimpan ke database
+        System.out.println("compareTo pakai ordinal " + Status.BARU.compareTo(Status.SELESAI));
+
+        EnumSet<Status> aktif = EnumSet.of(Status.BARU, Status.DIPROSES);
+        EnumSet<Status> semua = EnumSet.allOf(Status.class);
+        System.out.println("EnumSet " + aktif + " irisan " + EnumSet.copyOf(aktif) + " komplemen " + EnumSet.complementOf(aktif)
+                + " ukuran semua " + semua.size());
+
+        EnumMap<Status, Integer> counter = new EnumMap<>(Status.class);
+        for (Status s : semua) counter.put(s, 0);
+        counter.merge(Status.DIPROSES, 1, Integer::sum);
+        counter.merge(Status.DIPROSES, 1, Integer::sum);
+        Map<Status, Integer> salin = new EnumMap<>(counter);
+        System.out.println("EnumMap " + salin + " total " + salin.values().stream().mapToInt(Integer::intValue).sum());
+
+        for (Ukuran u : Ukuran.values()) System.out.printf("%s %.0fg%n", u, u.gram());
+        System.out.println("implements interface " + (Ukuran.BESAR instanceof Berat));
+
+        // switch enum dengan ekspresi
+        for (Status s : Status.values()) {
+            String ket = switch (s) {
+                case BARU -> "masuk antrean";
+                case DIPROSES -> "sedang jalan";
+                case SELESAI -> "arsip";
+                case BATAL -> "buang";
+            };
+            System.out.println("  " + s + " -> " + ket);
+        }
+
+        try {
+            Status.dariKode(99);
+        } catch (IllegalArgumentException e) {
+            System.out.println("error: " + e.getMessage());
+        }
+    }
+}
+```
+
+---
+
+## `java:lang-numeric`
+
+> Math, BigDecimal skala + RoundingMode, uang, pembagian integer, NaN/Infinity.
+
+```java
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.MathContext;
+import java.math.RoundingMode;
+
+class LangNumeric {
+    public static void main(String[] args) {
+        // Math dasar
+        System.out.println("abs/signum " + Math.abs(-7) + " " + Math.signum(-2.5));
+        System.out.println("max/min " + Math.max(3, 9) + " " + Math.min(3, 9));
+        System.out.println("round vs rint " + Math.round(2.5) + " " + Math.rint(2.5)
+                + " ceil " + Math.ceil(2.1) + " floor " + Math.floor(2.9));
+        System.out.println("pow/exp/log " + Math.pow(2, 10) + " " + Math.exp(0) + " " + Math.log(Math.E));
+        System.out.println("hypot " + Math.hypot(3, 4) + " toRadians(180) " + Math.toRadians(180));
+        System.out.println("copySign " + Math.copySign(3, -1) + " clamp " + Math.clamp(15, 0, 10));
+
+        // NaN dan Infinity: bukan exception, tapi menyebar
+        double nol = 0.0;
+        System.out.println("1/0.0 " + (1 / nol) + " -1/0.0 " + (-1 / nol) + " 0/0 " + (nol / nol));
+        double nan = Double.NaN;
+        System.out.println("NaN == NaN " + (nan == nan) + " Double.isNaN " + Double.isNaN(nan)
+                + " compare " + Double.compare(nan, nan));
+        System.out.println("Integer 1/0 -> ArithmeticException (dicek berikutnya)");
+        int nolInt = 0;
+        try {
+            System.out.println(1 / nolInt);
+        } catch (ArithmeticException e) {
+            System.out.println("  " + e.getMessage());
+        }
+
+        // Floating point bukan uang. 0.1 tidak bisa direpresentasikan
+        System.out.println("0.1+0.2 = " + (0.1 + 0.2));
+        System.out.println("BigDecimal(0.1) = " + new BigDecimal(0.1));
+        System.out.println("BigDecimal(\"0.1\") = " + new BigDecimal("0.1"));
+
+        // BigDecimal: selalu pakai String constructor, selalu set skala + rounding
+        BigDecimal harga = new BigDecimal("19900.00");
+        BigDecimal qty = new BigDecimal(3);
+        BigDecimal subtotal = harga.multiply(qty);
+        BigDecimal pajak = subtotal.multiply(new BigDecimal("0.11"))
+                .setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal total = subtotal.add(pajak).setScale(2, RoundingMode.HALF_EVEN);
+        System.out.println("subtotal " + subtotal + " pajak " + pajak + " total " + total);
+        System.out.println("format uang " + total.toPlainString() + " / scale " + total.scale()
+                + " / precision " + total.precision());
+
+        // Pembagian butuh skala, kalau tidak -> ArithmeticException
+        try {
+            new BigDecimal("1").divide(new BigDecimal("3"));
+        } catch (ArithmeticException e) {
+            System.out.println("divide tanpa skala -> " + e.getMessage());
+        }
+        System.out.println("divide skala " + new BigDecimal("1").divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP));
+        System.out.println("divide MathContext " + new BigDecimal("1").divide(new BigDecimal("7"),
+                new MathContext(5, RoundingMode.HALF_UP)));
+
+        // Mode pembulatan berbeda: 2.5 -> 2 (HALF_EVEN), 3 (HALF_UP), -3 (FLOOR di negatif)
+        BigDecimal duaSetengah = new BigDecimal("2.5");
+        for (RoundingMode rm : new RoundingMode[]{RoundingMode.HALF_UP, RoundingMode.HALF_EVEN,
+                RoundingMode.DOWN, RoundingMode.CEILING}) {
+            System.out.println("  " + rm + " " + duaSetengah.setScale(0, rm)
+                    + " / -2.5 -> " + new BigDecimal("-2.5").setScale(0, rm));
+        }
+
+        // compareTo, bukan equals (2.0 != 2.00 kalau pakai equals)
+        System.out.println("equals 2.0 vs 2.00 " + new BigDecimal("2.0").equals(new BigDecimal("2.00"))
+                + " compareTo " + new BigDecimal("2.0").compareTo(new BigDecimal("2.00")));
+        System.out.println("scale 2.0 -> 2.00 " + new BigDecimal("2.0").setScale(2, RoundingMode.UNNECESSARY));
+
+        // BigInteger untuk faktorial di luar long
+        BigInteger f = BigInteger.ONE;
+        for (int i = 1; i <= 25; i++) f = f.multiply(BigInteger.valueOf(i));
+        System.out.println("25! = " + f + " digit " + f.toString().length());
+        System.out.println("modPow " + BigInteger.valueOf(2).modPow(BigInteger.valueOf(10), BigInteger.valueOf(1000)));
+        System.out.println("Long.MAX+1 = " + BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.ONE));
+    }
+}
+```
+
+---
+
+## `java:lang-optional`
+
+> Optional sebagai return type, map/flatMap/orElseThrow, anti-pattern Optional di parameter.
+
+```java
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.stream.Collectors;
+
+class LangOptional {
+    record User(long id, String email, Optional<String> telepon) {}
+
+    static final List<User> USERS = List.of(
+            new User(1, "a@x.id", Optional.of("0811")),
+            new User(2, "b@x.id", Optional.empty()),
+            new User(3, null, Optional.empty()));
+
+    static Optional<User> cari(long id) {
+        return USERS.stream().filter(u -> u.id() == id).findFirst();
+    }
+
+    static Optional<String> teleponNormal(long id) {
+        return cari(id).flatMap(User::telepon).map(String::strip);
+    }
+
+    public static void main(String[] args) {
+        // Optional.of melempar NPE untuk null; Optional.ofNullable aman
+        try {
+            Optional.of(null);
+        } catch (NullPointerException e) {
+            System.out.println("Optional.of(null) -> NPE");
+        }
+        System.out.println("ofNullable(null) kosong? " + Optional.ofNullable(null).isEmpty());
+
+        System.out.println("find ada  " + cari(1).map(User::email).orElse("-"));
+        System.out.println("find nggak ada " + cari(9).map(User::email).orElse("-"));
+        System.out.println("flatMap telepon " + teleponNormal(1) + " / " + teleponNormal(2));
+
+        // orElseGet vs orElse: orElse tetap mengevaluasi argumennya
+        System.out.println("orElse evaluates: " + cari(9).orElse(mahal()));
+        System.out.println("orElseGet lazy:   " + cari(9).orElseGet(LangOptional::mahal));
+
+        // orElseThrow untuk kontrak yang wajib ada
+        try {
+            cari(9).orElseThrow(() -> new IllegalStateException("user 9 tidak ada"));
+        } catch (IllegalStateException e) {
+            System.out.println("orElseThrow -> " + e.getMessage());
+        }
+
+        // ifPresentOrElse (Java 9+)
+        cari(2).map(User::email).ifPresentOrElse(
+                e -> System.out.println("ifPresent " + e),
+                () -> System.out.println("ifPresentOrElse -> kosong"));
+
+        // filter + stream: Optional sebagai stream 0/1 elemen
+        long jumlahEmail = USERS.stream()
+                .map(u -> Optional.ofNullable(u.email()))
+                .flatMap(Optional::stream)
+                .count();
+        List<String> emailValid = USERS.stream()
+                .map(u -> Optional.ofNullable(u.email()))
+                .flatMap(Optional::stream)
+                .collect(Collectors.toList());
+        System.out.println("flatMap(Optional::stream) " + jumlahEmail + " " + emailValid);
+
+        // Optional primitif menghindari boxing
+        OptionalInt oi = OptionalInt.of(7);
+        System.out.println("OptionalInt " + oi.getAsInt() + " sum " + oi.orElse(0)
+                + " kosong " + OptionalInt.empty().orElse(-1));
+
+        // map berantai berhenti sendiri kalau kosong
+        System.out.println("rantai " + cari(3).map(User::email).map(String::toUpperCase));
+
+        // ANTI-PATTERN: Optional sebagai parameter/field, isPresent()+get() bertebaran
+        System.out.println("jangan: Optional di parameter, pakai overload; jangan get() tanpa cek");
+    }
+
+    static User mahal() {
+        System.out.println("  (mahal() dipanggil)");
+        return new User(0, "default@x.id", Optional.empty());
+    }
+}
+```
+
+---
+
+## `java:lang-exception`
+
+> Checked vs unchecked, try-with-resources, suppressed, multi-catch, finally return trap.
+
+```java
+class LangException {
+    // Checked: wajib ditangani atau dideklarasikan
+    static class SaldoKurang extends Exception {
+        final long kurang;
+        SaldoKurang(long kurang) { super("saldo kurang " + kurang); this.kurang = kurang; }
+    }
+
+    // Unchecked: tidak wajib dideklarasikan
+    static class InputSalah extends RuntimeException {
+        InputSalah(String msg, Throwable cause) { super(msg, cause); }
+    }
+
+    static class Koneksi implements AutoCloseable {
+        final String nama;
+        final boolean gagalTutup;
+        Koneksi(String nama, boolean gagalTutup) { this.nama = nama; this.gagalTutup = gagalTutup; }
+        void pakai() { System.out.println("  pakai " + nama); }
+        @Override public void close() {
+            System.out.println("  close " + nama);
+            if (gagalTutup) throw new IllegalStateException("close " + nama + " gagal");
+        }
+    }
+
+    static long tarik(long saldo, long jumlah) throws SaldoKurang {
+        if (jumlah > saldo) throw new SaldoKurang(jumlah - saldo);
+        return saldo - jumlah;
+    }
+
+    @SuppressWarnings("finally")
+    static int jebakanFinally() {
+        try {
+            return 1;
+        } finally {
+            return 2;   // menimpa return di try, dan menelan exception
+        }
+    }
+
+    static void lemparUlang() {
+        try {
+            Integer.parseInt("x");
+        } catch (NumberFormatException e) {
+            throw new InputSalah("input bukan angka", e);   // simpan cause
+        }
+    }
+
+    public static void main(String[] args) {
+        // Checked exception
+        try {
+            System.out.println("tarik " + tarik(100, 40));
+            tarik(100, 150);
+        } catch (SaldoKurang e) {
+            System.out.println("SaldoKurang: " + e.getMessage() + " kurang=" + e.kurang);
+        }
+
+        // try-with-resources: close otomatis, urutan terbalik dari deklarasi
+        try (Koneksi a = new Koneksi("db", false); Koneksi b = new Koneksi("cache", true)) {
+            a.pakai();
+            b.pakai();
+        } catch (IllegalStateException e) {
+            System.out.println("tertangkap: " + e.getMessage()
+                    + " | suppressed " + java.util.Arrays.toString(e.getSuppressed()));
+        }
+
+        // Multi-catch: satu handler untuk beberapa tipe
+        for (String s : new String[]{"12", "abc", null}) {
+            try {
+                System.out.println("parse " + s + " -> " + Integer.parseInt(s));
+            } catch (NumberFormatException | NullPointerException e) {
+                System.out.println("gagal " + s + " -> " + e.getClass().getSimpleName());
+            }
+        }
+
+        // Exception chaining: jaga cause dan stack trace
+        try {
+            lemparUlang();
+        } catch (InputSalah e) {
+            System.out.println("wrapper: " + e.getMessage() + " cause=" + e.getCause().getClass().getSimpleName());
+        }
+
+        // getMessage bisa null; stack trace hanya untuk debug, mahal
+        Exception polos = new Exception();
+        System.out.println("message null? " + (polos.getMessage() == null)
+                + " toString " + polos);
+
+        // Jebakan finally: return di finally menimpa segalanya
+        System.out.println("finally return -> " + jebakanFinally());
+
+        // Unchecked tidak perlu catch, tapi lebih baik gagal cepat dengan pesan jelas
+        System.out.println("NullPointerException message sekarang informatif:");
+        try {
+            String s = null;
+            s.length();
+        } catch (NullPointerException e) {
+            System.out.println("  " + e.getMessage());
+        }
+
+        // AssertionError: hanya aktif dengan -ea
+        System.out.println("assert aktif? " + LangException.class.desiredAssertionStatus());
+
+        // Hierarki yang sering ditanya
+        System.out.println("RuntimeException extends Exception? "
+                + Exception.class.isAssignableFrom(RuntimeException.class)
+                + " | Error bukan Exception? " + !Exception.class.isAssignableFrom(StackOverflowError.class));
+    }
+}
+```
+
+---
+
+## `java:lang-reflection`
+
+> Class, getDeclaredFields/Methods, invoke, annotation runtime, record accessor, setAccessible.
+
+```java
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
+
+class LangReflection {
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target({ElementType.METHOD, ElementType.TYPE})
+    @interface Penting { String value() default "ya"; }
+
+    static class Contoh {
+        public int publik = 1;
+        private String rahasia = "asli";
+        static final String KONSTANTA = "tetap";
+
+        public Contoh() {}
+        public Contoh(String rahasia) { this.rahasia = rahasia; }
+
+        @Penting("hitung")
+        public int tambah(int a, int b) { return a + b; }
+
+        private String getRahasia() { return rahasia; }
+        @Override public String toString() { return "Contoh(" + rahasia + ")"; }
+    }
+
+    record Titik(int x, int y) {}
+
+    public static void main(String[] args) throws Exception {
+        // 1. Ambil Class: tiga cara
+        Class<?> c1 = Contoh.class;
+        Class<?> c2 = new Contoh().getClass();
+        Class<?> c3 = Class.forName("LangReflection\$Contoh");
+        System.out.println("class " + c1.getName() + " simple " + c1.getSimpleName()
+                + " sama semua? " + (c1 == c2 && c2 == c3));
+        System.out.println("modifier " + Modifier.toString(c1.getModifiers())
+                + " superclass " + c1.getSuperclass().getSimpleName()
+                + " enum? " + c1.isEnum() + " record? " + c1.isRecord());
+
+        // 2. Field: getDeclaredFields termasuk private, getFields hanya public + inherited
+        for (Field f : c1.getDeclaredFields()) {
+            System.out.println("  field " + Modifier.toString(f.getModifiers()) + " "
+                    + f.getType().getSimpleName() + " " + f.getName());
+        }
+
+        Contoh obj = new Contoh();
+        Field rahasia = c1.getDeclaredField("rahasia");
+        try {
+            System.out.println(rahasia.get(obj));   // IllegalAccessException
+        } catch (IllegalAccessException e) {
+            System.out.println("field private tanpa setAccessible -> IllegalAccessException: " + e.getMessage());
+        }
+        rahasia.setAccessible(true);
+        System.out.println("setAccessible + get -> " + rahasia.get(obj));
+        rahasia.set(obj, "diubah");
+        System.out.println("set via reflection -> " + obj);
+
+        // 3. Method: invoke dengan argumen
+        Method tambah = c1.getMethod("tambah", int.class, int.class);
+        Object hasil = tambah.invoke(obj, 2, 3);
+        System.out.println("invoke tambah " + hasil + " return " + tambah.getReturnType().getSimpleName());
+
+        Method priv = c1.getDeclaredMethod("getRahasia");
+        priv.setAccessible(true);
+        System.out.println("invoke private " + priv.invoke(obj));
+
+        // 4. Constructor
+        Constructor<?> kt = c1.getConstructor(String.class);
+        System.out.println("newInstance " + kt.newInstance("dari ctor"));
+
+        // 5. Annotation runtime
+        Penting an = tambah.getAnnotation(Penting.class);
+        System.out.println("annotation " + (an == null ? "tidak ada" : an.value()));
+        System.out.println("semua method: " + Arrays.stream(c1.getDeclaredMethods())
+                .map(Method::getName).sorted().toList());
+
+        // 6. Record: komponen bisa dibaca generik, accessor namanya sama dengan komponen
+        System.out.println("record components " + Arrays.stream(Titik.class.getRecordComponents())
+                .map(rc -> rc.getName() + ":" + rc.getType().getSimpleName()).toList());
+        Method acc = Titik.class.getMethod("x");
+        System.out.println("accessor x() -> " + acc.invoke(new Titik(7, 8)));
+
+        // 7. Error umum: NoSuchMethod, ClassCast, InvocationTargetException membungkus cause
+        try {
+            c1.getMethod("tidakAda");
+        } catch (NoSuchMethodException e) {
+            System.out.println("NoSuchMethodException: " + e.getMessage());
+        }
+        try {
+            c1.getMethod("tambah", int.class, int.class).invoke(obj, "x", 1);
+        } catch (IllegalArgumentException e) {
+            System.out.println("argumen salah: " + e.getMessage());
+        }
+
+        // 8. Refleksi lambat: setAccessible butuh --add-opens untuk modul JDK, dan hindari di hot path
+        System.out.println("isAssignableFrom " + Number.class.isAssignableFrom(Integer.class));
+    }
+}
+```
+
+---
+
+## `java:lang-system`
+
+> System.getProperty/env, Properties, arraycopy, nanoTime, ProcessBuilder, shutdown hook.
+
+```java
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Properties;
+
+class LangSystem {
+    public static void main(String[] args) throws Exception {
+        // Properti JVM vs environment OS: beda sumber dan cara akses
+        System.out.println("java.version " + System.getProperty("java.version"));
+        System.out.println("os.name " + System.getProperty("os.name") + " arch " + System.getProperty("os.arch"));
+        System.out.println("user.dir " + System.getProperty("user.dir"));
+        System.out.println("property tidak ada -> " + System.getProperty("tidak.ada", "default"));
+        System.out.println("env PATH ada? " + (System.getenv("PATH") != null)
+                + " env HOME " + System.getenv("HOME"));
+        Map<String, String> env = System.getenv();
+        System.out.println("jumlah env " + env.size());
+
+        // Hitung waktu: nanoTime monoton, currentTimeMillis untuk tanggal
+        long mulai = System.nanoTime();
+        long jumlah = 0;
+        for (int i = 0; i < 1_000_000; i++) jumlah += i;
+        long durasi = System.nanoTime() - mulai;
+        System.out.println("loop " + jumlah + " dalam " + durasi / 1000 + " us");
+        System.out.println("epoch millis " + System.currentTimeMillis());
+
+        // arraycopy: copyOf/copyOfRange memanggil ini di belakang layar
+        int[] src = {1, 2, 3, 4, 5};
+        int[] dst = new int[5];
+        System.arraycopy(src, 1, dst, 0, 3);
+        System.out.println("arraycopy " + java.util.Arrays.toString(dst));
+        System.out.println("copyOfRange " + java.util.Arrays.toString(java.util.Arrays.copyOfRange(src, 2, 5)));
+
+        // Properties: format key=value, sering dipakai untuk config
+        Properties props = new Properties();
+        props.setProperty("db.host", "localhost");
+        props.setProperty("db.port", "5432");
+        System.out.println("props " + props.getProperty("db.host") + ":" + props.getProperty("db.port")
+                + " default " + props.getProperty("db.user", "postgres"));
+        Path tmp = Files.createTempFile("cfg", ".properties");
+        try (var out = Files.newOutputStream(tmp)) {
+            props.store(out, "contoh");
+        }
+        Properties balik = new Properties();
+        try (var in = Files.newInputStream(tmp)) {
+            balik.load(in);
+        }
+        System.out.println("reload sama? " + balik.equals(props));
+        Files.deleteIfExists(tmp);
+
+        // ProcessBuilder: jalankan proses eksternal, baca stdout, cek exit code
+        ProcessBuilder pb = new ProcessBuilder("sh", "-c", "echo dari-subproses; exit 3");
+        pb.redirectErrorStream(true);
+        Process proc = pb.start();
+        String keluaran;
+        try (InputStream is = proc.getInputStream()) {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            is.transferTo(buf);
+            keluaran = buf.toString().strip();
+        }
+        int kode = proc.waitFor();
+        System.out.println("subproses [" + keluaran + "] exit " + kode);
+
+        // Shutdown hook: dipanggil saat JVM berhenti normal
+        Thread hook = new Thread(() -> System.out.println("shutdown hook jalan"));
+        Runtime.getRuntime().addShutdownHook(hook);
+        System.out.println("cores " + Runtime.getRuntime().availableProcessors()
+                + " maxHeapMB " + Runtime.getRuntime().maxMemory() / (1024 * 1024));
+        System.out.println("PID " + ProcessHandle.current().pid() + " java? " + ProcessHandle.current().info().command().orElse("?"));
+        Runtime.getRuntime().removeShutdownHook(hook);
+        System.out.println("hook dilepas, selesai");
+    }
+}
+```
+
+---
+
+## `java:coll-list`
+
+> ArrayList vs LinkedList, subList sebagai view, List.of immutable, copyOf, Iterator.remove.
+
+```java
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.ListIterator;
+
+class LangList {
+    public static void main(String[] args) {
+        List<String> arr = new ArrayList<>();
+        arr.add("b");
+        arr.add("a");
+        arr.add(1, "x");                       // O(n)
+        System.out.println("ArrayList " + arr + " size " + arr.size());
+        System.out.println("get(1) " + arr.get(1) + " indexOf " + arr.indexOf("x")
+                + " contains " + arr.contains("a") + " isEmpty " + arr.isEmpty());
+        arr.set(0, "B");
+        arr.addAll(List.of("y", "z"));
+        System.out.println("set+addAll " + arr + " toArray " + java.util.Arrays.toString(arr.toArray()));
+
+        // ArrayList: array dinamis, akses O(1), insert tengah O(n)
+        // LinkedList: doubly linked, insert/remove di ujung O(1), get(i) O(n)
+        LinkedList<String> ll = new LinkedList<>(arr);
+        ll.addFirst("awal");
+        ll.addLast("akhir");
+        System.out.println("LinkedList " + ll + " peek " + ll.peek() + " poll " + ll.poll() + " sisa " + ll);
+        System.out.println("ll get(2) O(n) " + ll.get(2));
+
+        // subList adalah view, bukan salinan: perubahan tembus dua arah
+        List<String> asli = new ArrayList<>(List.of("a", "b", "c", "d", "e"));
+        List<String> sub = asli.subList(1, 4);
+        sub.set(0, "B");
+        System.out.println("view " + sub + " asli " + asli);
+        asli.remove(0);
+        try {
+            sub.size();     // backing list dimodifikasi -> fail-fast
+        } catch (java.util.ConcurrentModificationException e) {
+            System.out.println("subList setelah asli diubah -> ConcurrentModificationException");
+        }
+        List<String> salinan = new ArrayList<>(new ArrayList<>(List.of("a", "b")).subList(0, 1));
+        System.out.println("salinan subList " + salinan);
+
+        // Immutable: List.of/List.copyOf, melempar UnsupportedOperationException
+        List<String> tetap = List.of("x", "y");
+        try {
+            tetap.add("z");
+        } catch (UnsupportedOperationException e) {
+            System.out.println("List.of immutable -> UnsupportedOperationException");
+        }
+        try {
+            List.of("a", null);
+        } catch (NullPointerException e) {
+            System.out.println("List.of menolak null -> NPE");
+        }
+        System.out.println("copyOf membuat snapshot " + List.copyOf(arr));
+        List<String> takBisaUbah = java.util.Collections.unmodifiableList(new ArrayList<>(List.of("p")));
+        System.out.println("unmodifiableList " + takBisaUbah);
+
+        // remove(salah overload): int = index, Integer = objek
+        List<Integer> angka = new ArrayList<>(List.of(10, 20, 30));
+        angka.remove(0);                     // index
+        angka.remove(Integer.valueOf(30));   // nilai
+        System.out.println("remove " + angka);
+
+        // Iterasi: for-each tidak boleh ubah struktur, pakai Iterator/removeIf
+        List<Integer> genap = new ArrayList<>(List.of(1, 2, 3, 4));
+        try {
+            for (Integer i : genap) if (i % 2 == 1) genap.remove(i);
+        } catch (java.util.ConcurrentModificationException e) {
+            System.out.println("hapus saat for-each -> ConcurrentModificationException");
+        }
+        genap.removeIf(i -> i % 2 == 1);
+        Iterator<Integer> it = genap.iterator();
+        while (it.hasNext()) if (it.next() == 4) it.remove();
+        System.out.println("removeIf + Iterator.remove " + genap);
+
+        // ListIterator: dua arah + set
+        List<String> kata = new ArrayList<>(List.of("satu", "dua"));
+        ListIterator<String> li = kata.listIterator();
+        while (li.hasNext()) li.set(li.next().toUpperCase());
+        System.out.println("ListIterator set " + kata + " nextIndex " + li.nextIndex());
+
+        // equals berbasis isi dan urutan
+        System.out.println("equals isi+urutan " + List.of(1, 2).equals(new ArrayList<>(List.of(1, 2)))
+                + " beda urutan " + List.of(1, 2).equals(List.of(2, 1)));
+        System.out.println("ArrayList vs LinkedList equals " + arr.equals(new LinkedList<>(arr)));
+    }
+}
+```
+
+---
+
+## `java:coll-map`
+
+> HashMap vs LinkedHashMap vs TreeMap, computeIfAbsent, merge, toMap duplikat key.
+
+```java
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+class LangMap {
+    public static void main(String[] args) {
+        Map<String, Integer> stok = new HashMap<>();
+        stok.put("apel", 5);
+        stok.put("jeruk", 3);
+        stok.put("mangga", 0);
+        System.out.println("put menimpa " + stok.put("apel", 7) + " -> " + stok);
+        System.out.println("getOrDefault " + stok.getOrDefault("durian", -1));
+        System.out.println("containsKey " + stok.containsKey("jeruk") + " containsValue 0 " + stok.containsValue(0));
+
+        // putIfAbsent vs computeIfAbsent: compute hanya jalan kalau key tidak ada
+        stok.putIfAbsent("apel", 999);
+        stok.computeIfAbsent("durian", k -> k.length());
+        System.out.println("putIfAbsent+computeIfAbsent " + stok);
+
+        // compute: bisa mengubah nilai berdasarkan nilai lama, return null = hapus
+        stok.compute("jeruk", (k, v) -> v + 10);
+        stok.compute("apel", (k, v) -> null);
+        System.out.println("compute " + stok);
+
+        // merge: pola hitung frekuensi
+        Map<Character, Integer> freq = new HashMap<>();
+        for (char c : "abracadabra".toCharArray()) freq.merge(c, 1, Integer::sum);
+        System.out.println("merge freq " + new TreeMap<>(freq));
+
+        // Multi-value: Map<K, List<V>>
+        Map<String, List<String>> grup = new HashMap<>();
+        grup.computeIfAbsent("buah", k -> new ArrayList<>()).add("apel");
+        grup.computeIfAbsent("buah", k -> new ArrayList<>()).add("jeruk");
+        grup.computeIfAbsent("sayur", k -> new ArrayList<>()).add("bayam");
+        System.out.println("multi-value " + grup);
+
+        // Urutan: HashMap acak, LinkedHashMap insertion order, TreeMap sorted by key
+        Map<String, Integer> hash = new HashMap<>(stok);
+        Map<String, Integer> linked = new LinkedHashMap<>();
+        Map<String, Integer> tree = new TreeMap<>();
+        for (String k : List.of("zebra", "apel", "mangga", "jeruk")) {
+            linked.put(k, k.length());
+            tree.put(k, k.length());
+        }
+        System.out.println("HashMap (acak)   " + hash.keySet());
+        System.out.println("LinkedHashMap    " + linked.keySet());
+        System.out.println("TreeMap (sorted) " + tree.keySet());
+        System.out.println("TreeMap descending " + new TreeMap<>(tree).descendingKeySet());
+
+        // Iterasi entrySet vs keySet vs forEach
+        for (Map.Entry<String, Integer> e : tree.entrySet()) {
+            System.out.println("  entry " + e.getKey() + "=" + e.getValue());
+        }
+        tree.forEach((k, v) -> System.out.println("  forEach " + k + ":" + v));
+        System.out.println("values sum " + tree.values().stream().mapToInt(Integer::intValue).sum());
+
+        // Immutable dan copy
+        Map<String, Integer> tetap = Map.of("a", 1, "b", 2);
+        Map<String, Integer> bebasNull = Map.of();     // Map.of tidak boleh null key/value
+        System.out.println("Map.of " + tetap + " kosong " + bebasNull
+                + " copyOf snapshot " + Map.copyOf(stok));
+        try {
+            tetap.put("c", 3);
+        } catch (UnsupportedOperationException e) {
+            System.out.println("Map.of immutable -> UnsupportedOperationException");
+        }
+
+        // TreeMap dengan comparator sendiri
+        Map<String, Integer> byLength = new TreeMap<>(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()));
+        byLength.putAll(linked);
+        System.out.println("TreeMap comparator " + byLength.keySet());
+
+        // Collector toMap: duplikat key melempar IllegalStateException kecuali diberi merge
+        record Item(String kota, long harga) {}
+        List<Item> items = List.of(new Item("jkt", 100), new Item("bdg", 200), new Item("jkt", 50));
+        try {
+            items.stream().collect(Collectors.toMap(Item::kota, Item::harga));
+        } catch (IllegalStateException e) {
+            System.out.println("toMap duplikat -> IllegalStateException");
+        }
+        Map<String, Long> sum = items.stream()
+                .collect(Collectors.toMap(Item::kota, Item::harga, Long::sum, TreeMap::new));
+        System.out.println("toMap + merge " + sum);
+
+        // hapus null dari Map.of tidak bisa; HashMap boleh null
+        Map<String, String> denganNull = new HashMap<>();
+        denganNull.put(null, "key null boleh");
+        System.out.println("HashMap null key " + denganNull.get(null));
+        System.out.println("get pada key tidak ada " + stok.get("tidakada"));
+    }
+}
+```
+
+---
+
+## `java:coll-set-deque`
+
+> HashSet/LinkedHashSet/TreeSet, ArrayDeque sebagai stack+queue, PriorityQueue.
+
+```java
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.PriorityQueue;
+import java.util.Queue;
+import java.util.Set;
+import java.util.TreeSet;
+
+class LangSetDeque {
+    public static void main(String[] args) {
+        // HashSet: unik, tanpa urutan, O(1); butuh equals+hashCode yang benar
+        Set<String> hash = new HashSet<>();
+        System.out.println("add baru " + hash.add("apel") + " add duplikat " + hash.add("apel"));
+        hash.addAll(Set.of("jeruk", "mangga"));
+        System.out.println("HashSet " + hash + " size " + hash.size()
+                + " remove " + hash.remove("mangga") + " sisa " + hash);
+
+        // LinkedHashSet: urutan penyisipan
+        Set<String> linked = new LinkedHashSet<>(java.util.List.of("z", "a", "m", "a"));
+        System.out.println("LinkedHashSet " + linked);
+
+        // TreeSet: terurut, O(log n), butuh Comparable atau Comparator
+        TreeSet<Integer> tree = new TreeSet<>(java.util.List.of(5, 1, 9, 3));
+        System.out.println("TreeSet " + tree + " first " + tree.first() + " last " + tree.last());
+        System.out.println("ceiling(4) " + tree.ceiling(4) + " floor(4) " + tree.floor(4)
+                + " higher(5) " + tree.higher(5) + " lower(5) " + tree.lower(5));
+        System.out.println("headSet(5) " + tree.headSet(5) + " tailSet(5) " + tree.tailSet(5)
+                + " subSet(3,9) " + tree.subSet(3, 9));
+
+        // Operasi himpunan
+        Set<Integer> a = new HashSet<>(java.util.List.of(1, 2, 3, 4));
+        Set<Integer> b = new HashSet<>(java.util.List.of(3, 4, 5));
+        Set<Integer> irisan = new HashSet<>(a); irisan.retainAll(b);
+        Set<Integer> gabung = new HashSet<>(a); gabung.addAll(b);
+        Set<Integer> beda = new HashSet<>(a); beda.removeAll(b);
+        System.out.println("irisan " + irisan + " gabung " + gabung + " beda " + beda);
+        System.out.println("Set.of equals isi " + Set.of(1, 2).equals(new HashSet<>(java.util.List.of(2, 1))));
+
+        // ArrayDeque: pilihan default untuk stack dan queue, lebih cepat dari Stack/LinkedList
+        Deque<Integer> stack = new ArrayDeque<>();
+        stack.push(1); stack.push(2); stack.push(3);
+        System.out.println("stack " + stack + " pop " + stack.pop() + " peek " + stack.peek());
+        Deque<String> queue = new ArrayDeque<>();
+        queue.offer("a"); queue.offer("b"); queue.offer("c");
+        System.out.println("queue " + queue + " poll " + queue.poll() + " peek " + queue.peek()
+                + " sisa " + queue);
+
+        // Deque dua ujung
+        Deque<String> dq = new ArrayDeque<>(java.util.List.of("tengah"));
+        dq.addFirst("depan"); dq.addLast("belakang");
+        System.out.println("deque " + dq + " removeFirst " + dq.removeFirst() + " removeLast " + dq.removeLast());
+
+        // ArrayDeque tidak boleh null
+        try {
+            new ArrayDeque<>().offer(null);
+        } catch (NullPointerException e) {
+            System.out.println("ArrayDeque menolak null -> NPE");
+        }
+
+        // PriorityQueue: min-heap by default, urutan iterasi TIDAK terurut
+        PriorityQueue<Integer> pq = new PriorityQueue<>(java.util.List.of(5, 1, 9, 3));
+        System.out.println("pq toString (tidak terurut) " + pq + " peek " + pq.peek());
+        StringBuilder urut = new StringBuilder();
+        while (!pq.isEmpty()) urut.append(pq.poll()).append(' ');
+        System.out.println("poll berurutan " + urut.toString().trim());
+
+        // Max-heap dengan comparator, dan antrean tugas dengan prioritas
+        record Tugas(String nama, int prioritas) {}
+        Queue<Tugas> tugas = new PriorityQueue<>(java.util.Comparator.comparingInt(Tugas::prioritas).reversed());
+        tugas.add(new Tugas("backup", 3));
+        tugas.add(new Tugas("deploy", 1));
+        tugas.add(new Tugas("laporan", 2));
+        System.out.println("urutan tugas " + tugas);
+
+        // Top-K dengan heap berukuran tetap
+        PriorityQueue<Integer> top3 = new PriorityQueue<>();
+        for (int n : new int[]{7, 1, 9, 4, 9, 2}) {
+            top3.offer(n);
+            if (top3.size() > 3) top3.poll();
+        }
+        System.out.println("top-3 " + new TreeSet<>(top3).descendingSet());
+    }
+}
+```
+
+---
+
+## `java:coll-algorithms`
+
+> Collections.sort/binarySearch/min/max/frequency/nCopies, Arrays utility, shuffle.
+
+```java
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+class LangAlgorithms {
+    public static void main(String[] args) {
+        // sort: list mutable, urut natural (Comparable)
+        List<Integer> angka = new ArrayList<>(List.of(5, 1, 9, 3, 7));
+        Collections.sort(angka);
+        System.out.println("sort " + angka);
+        angka.sort(Comparator.reverseOrder());
+        System.out.println("list.sort reversed " + angka);
+
+        // binarySearch hanya benar pada list terurut; hasil negatif = -(insertion point)-1
+        Collections.sort(angka);
+        System.out.println("binarySearch 7 -> " + Collections.binarySearch(angka, 7));
+        int idx = Collections.binarySearch(angka, 4);
+        System.out.println("binarySearch 4 (tidak ada) -> " + idx + " insertion point " + (-idx - 1));
+
+        // min/max dengan dan tanpa comparator
+        System.out.println("min " + Collections.min(angka) + " max " + Collections.max(angka));
+        List<String> kata = List.of("pepaya", "kiwi", "durian");
+        System.out.println("max by length " + Collections.max(kata, Comparator.comparingInt(String::length)));
+
+        // reverse, swap, rotate, shuffle, frequency, nCopies, fill
+        List<String> b = new ArrayList<>(List.of("a", "b", "c", "d"));
+        Collections.reverse(b);
+        System.out.println("reverse " + b);
+        Collections.swap(b, 0, 3);
+        System.out.println("swap " + b);
+        Collections.rotate(b, 1);
+        System.out.println("rotate +1 " + b);
+        Collections.shuffle(b, new java.util.Random(42));   // seed tetap -> hasil deterministik
+        System.out.println("shuffle(seed) " + b);
+        System.out.println("frequency " + Collections.frequency(List.of(1, 1, 2, 3, 1), 1));
+        System.out.println("nCopies " + Collections.nCopies(3, "x"));
+        List<String> isi = new ArrayList<>(Collections.nCopies(3, "-"));
+        Collections.fill(isi, "*");
+        System.out.println("fill " + isi);
+
+        // replaceAll, addAll, unmodifiable, synchronizedList
+        List<Integer> ganti = new ArrayList<>(List.of(1, 2, 3));
+        ganti.replaceAll(n -> n * 10);
+        System.out.println("replaceAll " + ganti);
+        System.out.println("empty " + Collections.emptyList() + " singleton " + Collections.singletonList("solo"));
+        List<Integer> takUbah = Collections.unmodifiableList(ganti);
+        try {
+            takUbah.add(4);
+        } catch (UnsupportedOperationException e) {
+            System.out.println("unmodifiableList -> UnsupportedOperationException");
+        }
+        List<Integer> sinkron = Collections.synchronizedList(new ArrayList<>());
+        sinkron.add(1);
+        System.out.println("synchronizedList " + sinkron);
+
+        // Arrays: sort, equals, fill, copyOf, toString, deepToString, stream, asList
+        int[] arr = {3, 1, 2};
+        Arrays.sort(arr);
+        System.out.println("Arrays.sort " + Arrays.toString(arr) + " equals " + Arrays.equals(arr, new int[]{1, 2, 3}));
+        int[] panjang = Arrays.copyOf(arr, 5);
+        System.out.println("copyOf (padding nol) " + Arrays.toString(panjang));
+        System.out.println("binarySearch " + Arrays.binarySearch(arr, 2));
+        int[][] matriks = {{1, 2}, {3, 4}};
+        System.out.println("deepToString " + Arrays.deepToString(matriks)
+                + " deepEquals " + Arrays.deepEquals(matriks, new int[][]{{1, 2}, {3, 4}}));
+        System.out.println("stream sum " + Arrays.stream(arr).sum()
+                + " average " + Arrays.stream(arr).average().orElse(0));
+        System.out.println("asList fixed-size " + Arrays.asList("x", "y"));
+        try {
+            Arrays.asList("x", "y").add("z");
+        } catch (UnsupportedOperationException e) {
+            System.out.println("Arrays.asList fixed-size -> UnsupportedOperationException");
+        }
+
+        // Sort objek dengan beberapa kriteria
+        record Karyawan(String nama, int umur) {}
+        List<Karyawan> tim = new ArrayList<>(List.of(
+                new Karyawan("Budi", 30), new Karyawan("Ani", 25), new Karyawan("Cici", 30)));
+        tim.sort(Comparator.comparingInt(Karyawan::umur).thenComparing(Karyawan::nama));
+        System.out.println("sort kriteria " + tim);
+        System.out.println("tie-break stabil? " + tim.get(1).nama());
+    }
+}
+```
+
+---
+
+## `java:coll-comparator`
+
+> Comparable vs Comparator, comparing/thenComparing/nullsFirst/reversed, bandingkan dengan long.
+
+```java
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+
+class LangComparator {
+    // Comparable: urutan alami, satu saja per kelas
+    record Versi(int major, int minor, int patch) implements Comparable<Versi> {
+        @Override public int compareTo(Versi o) {
+            int c = Integer.compare(major, o.major);
+            if (c != 0) return c;
+            c = Integer.compare(minor, o.minor);
+            return c != 0 ? c : Integer.compare(patch, o.patch);
+        }
+    }
+
+    record Produk(String nama, long harga, int stok, String kategori) {}
+
+    public static void main(String[] args) {
+        List<Versi> versi = new ArrayList<>(List.of(
+                new Versi(1, 10, 0), new Versi(1, 2, 5), new Versi(2, 0, 0)));
+        versi.sort(null);   // null = pakai compareTo
+        System.out.println("Comparable " + versi);
+        System.out.println("max " + java.util.Collections.max(versi) + " min " + java.util.Collections.min(versi));
+        System.out.println("compareTo sama " + new Versi(1, 0, 0).compareTo(new Versi(1, 0, 0)));
+
+        List<Produk> produk = new ArrayList<>(List.of(
+                new Produk("Kopi", 25_000, 10, "minuman"),
+                new Produk("Teh", 12_000, 0, "minuman"),
+                new Produk("Roti", 25_000, 5, "makanan"),
+                new Produk("Susu", 18_000, 20, "minuman")));
+
+        // Comparator statis: comparing + thenComparing
+        Comparator<Produk> byHarga = Comparator.comparingLong(Produk::harga);
+        Comparator<Produk> lengkap = byHarga
+                .thenComparing(Produk::nama)
+                .thenComparingInt(Produk::stok);
+        produk.sort(lengkap);
+        System.out.println("harga lalu nama " + produk.stream().map(Produk::nama).toList());
+
+        // reversed: membalik seluruh rantai kalau dipanggil di akhir
+        System.out.println("reversed semua " + produk.stream()
+                .sorted(lengkap.reversed()).map(Produk::nama).toList());
+
+        // null handling: jangan biarkan NPE di comparator
+        List<String> denganNull = new ArrayList<>(java.util.Arrays.asList("b", null, "a"));
+        denganNull.sort(Comparator.nullsFirst(Comparator.naturalOrder()));
+        System.out.println("nullsFirst " + denganNull);
+        denganNull.sort(Comparator.nullsLast(Comparator.reverseOrder()));
+        System.out.println("nullsLast + reversed " + denganNull);
+
+        // Bandingkan dengan long/objek: jangan pakai (a-b) karena overflow
+        List<Long> besar = new ArrayList<>(List.of(Long.MAX_VALUE, -5L, 0L));
+        System.out.println("pakai Long.compareTo aman: " + besar.stream().sorted().toList());
+        long a = Long.MAX_VALUE, b = -1;
+        System.out.println("(int)(a-b) overflow -> " + ((int) (a - b)) + " vs Long.compare " + Long.compare(a, b));
+
+        // Comparator sebagai lambda untuk Comparable sendiri
+        Comparator<String> panjangLaluAbjad = Comparator
+                .comparingInt(String::length)
+                .thenComparing(Comparator.naturalOrder());
+        System.out.println("String " + List.of("bbb", "a", "ab", "aa").stream().sorted(panjangLaluAbjad).toList());
+
+        // Bandingkan kasus-insensitive dan dengan Locale
+        System.out.println("CASE_INSENSITIVE " + List.of("b", "A", "c").stream()
+                .sorted(String.CASE_INSENSITIVE_ORDER).toList());
+
+        // min/max dengan comparator dalam stream
+        System.out.println("termurah " + produk.stream().min(byHarga).orElseThrow().nama()
+                + " termahal " + produk.stream().max(byHarga).orElseThrow().nama());
+
+        // Konsistensi: comparator harus transitif dan konsisten dengan equals bila dipakai di TreeSet
+        System.out.println("equals vs compare: " + Objects.equals(new Produk("Kopi", 1, 1, "x"),
+                new Produk("Kopi", 1, 1, "x")));
+
+        System.out.println("kelompok per kategori (sorted by harga)");
+        produk.stream()
+                .sorted(Comparator.comparing(Produk::kategori).thenComparing(byHarga))
+                .forEach(p -> System.out.println("  " + p.kategori() + " " + p.nama() + " " + p.harga()));
+    }
+}
+```
+
+---
+
+## `java:coll-stream`
+
+> Pipeline stream, filter/map/sorted/distinct, Collectors groupingBy/joining/toMap, lazy.
+
+```java
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+class LangStream {
+    record Order(String kota, String produk, long harga, int qty) {
+        long total() { return harga * qty; }
+    }
+
+    static final List<Order> ORDERS = List.of(
+            new Order("jkt", "kopi", 25_000, 2),
+            new Order("bdg", "teh", 12_000, 5),
+            new Order("jkt", "roti", 20_000, 1),
+            new Order("sby", "kopi", 25_000, 3),
+            new Order("bdg", "roti", 20_000, 2),
+            new Order("jkt", "teh", 12_000, 4));
+
+    public static void main(String[] args) {
+        // Pipeline dasar: sumber -> operasi antara (lazy) -> operasi akhir (memulai kerja)
+        List<String> nama = ORDERS.stream()
+                .filter(o -> o.harga() > 15_000)
+                .map(Order::produk)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+        System.out.println("filter+map+distinct+sorted " + nama);
+
+        // Lazy: tanpa operasi akhir tidak ada yang dijalankan
+        System.out.println("stream tanpa terminal tidak mencetak apa pun:");
+        ORDERS.stream().peek(o -> System.out.println("  (ini tidak jalan)"));
+
+        // Terminal: count, sum, max, min, findFirst, anyMatch, allMatch, noneMatch
+        System.out.println("count " + ORDERS.stream().filter(o -> o.kota().equals("jkt")).count());
+        System.out.println("sum harga " + ORDERS.stream().mapToLong(Order::total).sum());
+        System.out.println("max total " + ORDERS.stream().mapToLong(Order::total).max().orElse(0));
+        System.out.println("anyMatch kopi " + ORDERS.stream().anyMatch(o -> o.produk().equals("kopi"))
+                + " allMatch qty>0 " + ORDERS.stream().allMatch(o -> o.qty() > 0)
+                + " noneMatch kota medan " + ORDERS.stream().noneMatch(o -> o.kota().equals("medan")));
+        System.out.println("findFirst " + ORDERS.stream().filter(o -> o.kota().equals("sby")).findFirst());
+
+        // Collectors.groupingBy: HashMap, urutan tidak dijamin kecuali pakai map supplier
+        Map<String, List<Order>> perKota = ORDERS.stream().collect(Collectors.groupingBy(Order::kota));
+        System.out.println("groupingBy " + new TreeMap<>(perKota.keySet().stream()
+                .collect(Collectors.toMap(k -> k, k -> perKota.get(k).size()))));
+
+        // groupingBy + downstream: menghitung dan menjumlah
+        Map<String, Long> hitung = ORDERS.stream()
+                .collect(Collectors.groupingBy(Order::kota, Collectors.counting()));
+        Map<String, Long> omzet = ORDERS.stream()
+                .collect(Collectors.groupingBy(Order::kota, TreeMap::new, Collectors.summingLong(Order::total)));
+        System.out.println("counting " + new TreeMap<>(hitung));
+        System.out.println("summingLong per kota " + omzet);
+
+        // partitioningBy: selalu dua grup, bahkan kosong
+        Map<Boolean, List<Order>> mahal = ORDERS.stream()
+                .collect(Collectors.partitioningBy(o -> o.harga() >= 20_000));
+        System.out.println("partitioningBy true=" + mahal.get(true).size() + " false=" + mahal.get(false).size());
+
+        // joining: string gabungan dengan pemisah, prefix, suffix
+        System.out.println("joining " + ORDERS.stream().map(Order::produk).distinct()
+                .sorted().collect(Collectors.joining(", ", "[", "]")));
+
+        // toMap: hati-hati key duplikat
+        Map<String, Long> totalPerProduk = ORDERS.stream()
+                .collect(Collectors.toMap(Order::produk, Order::total, Long::sum));
+        System.out.println("toMap merge " + new TreeMap<>(totalPerProduk));
+
+        // averagingInt/summarizingInt/mapping
+        System.out.println("averagingInt qty " + ORDERS.stream().mapToInt(Order::qty).average().orElse(0));
+        var stat = ORDERS.stream().collect(Collectors.summarizingInt(Order::qty));
+        System.out.println("summarizingInt " + stat);
+        System.out.println("mapping+joining " + ORDERS.stream().collect(
+                Collectors.groupingBy(Order::kota, Collectors.mapping(Order::produk, Collectors.toSet()))));
+
+        // optional dalam stream
+        Optional<Order> terbesar = ORDERS.stream().max(java.util.Comparator.comparingLong(Order::total));
+        System.out.println("terbesar " + terbesar.map(Order::produk).orElse("-"));
+
+        // Jebakan: stream sekali pakai
+        var s = ORDERS.stream();
+        System.out.println("stream dipakai " + s.count());
+        try {
+            s.count();
+        } catch (IllegalStateException e) {
+            System.out.println("stream konsumsi kedua -> IllegalStateException");
+        }
+
+        // Iterable -> stream & infinite stream dengan limit
+        java.util.stream.Stream.iterate(1, n -> n * 2).limit(6)
+                .forEach(n -> System.out.print(n + " "));
+        System.out.println();
+        System.out.println("rangeClosed sum " + java.util.stream.IntStream.rangeClosed(1, 100).sum());
+    }
+}
+```
+
+---
+
+## `java:coll-stream-advanced`
+
+> flatMap, reduce, IntStream ops, takeWhile/dropWhile, parallelStream, Collectors.teeing.
+
+```java
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+class LangStreamAdvanced {
+    record Baris(String nota, List<Integer> item) {}
+
+    public static void main(String[] args) {
+        // flatMap: satu elemen -> banyak elemen
+        List<Baris> nota = List.of(
+                new Baris("n1", List.of(10, 20)),
+                new Baris("n2", List.of(5)),
+                new Baris("n3", List.of(30, 40, 50)));
+        List<Integer> semua = nota.stream().flatMap(b -> b.item().stream()).toList();
+        System.out.println("flatMap " + semua + " sum " + semua.stream().mapToInt(Integer::intValue).sum());
+        System.out.println("flatMap array " + Stream.of("a,b", "c,d")
+                .flatMap(s -> java.util.Arrays.stream(s.split(","))).toList());
+
+        // reduce: butuh identitas atau Optional; jangan dipakai untuk string concat besar
+        System.out.println("reduce sum " + Stream.of(1, 2, 3, 4).reduce(0, Integer::sum));
+        Optional<Integer> tanpaIdentitas = Stream.of(1, 2, 3).reduce(Integer::sum);
+        System.out.println("reduce Optional " + tanpaIdentitas.orElse(-1));
+        System.out.println("reduce kosong " + Stream.<Integer>empty().reduce(Integer::sum));
+        System.out.println("reduce paralel (identitas wajib benar) "
+                + Stream.of("a", "b", "c").parallel().reduce("", String::concat));
+
+        // IntStream / LongStream / DoubleStream
+        System.out.println("range " + IntStream.range(1, 5).boxed().toList());
+        System.out.println("rangeClosed sum " + IntStream.rangeClosed(1, 5).sum());
+        System.out.println("summary " + IntStream.of(3, 1, 4, 1, 5).summaryStatistics());
+        System.out.println("boxed " + IntStream.range(0, 3).mapToObj(i -> "i" + i).toList());
+        System.out.println("chars " + "halo".chars().mapToObj(Character::toString).toList());
+        System.out.println("average DoubleStream " + java.util.stream.DoubleStream.of(1.5, 2.5).average().orElse(0));
+
+        // takeWhile / dropWhile / iterate dengan predikat (Java 9+)
+        System.out.println("takeWhile " + Stream.of(1, 2, 3, 10, 1).takeWhile(n -> n < 10).toList());
+        System.out.println("dropWhile " + Stream.of(1, 2, 3, 10, 1).dropWhile(n -> n < 10).toList());
+        System.out.println("iterate 3 arg " + Stream.iterate(1, n -> n < 100, n -> n * 3).toList());
+        System.out.println("distinct+peek " + Stream.of(1, 1, 2).distinct().peek(n -> {}).count());
+
+        // Stream.ofNullable dan Stream.concat
+        System.out.println("ofNullable " + Stream.ofNullable(null).count()
+                + " concat " + Stream.concat(Stream.of(1), Stream.of(2)).toList());
+
+        // Collectors.teeing: dua downstream sekaligus
+        var hasil = nota.stream().collect(Collectors.teeing(
+                Collectors.counting(),
+                Collectors.flatMapping(b -> b.item().stream(), Collectors.summingInt(Integer::intValue)),
+                (jumlah, total) -> "nota=" + jumlah + " total=" + total));
+        System.out.println("teeing " + hasil);
+
+        // groupingBy + downstream lanjutan
+        record Karyawan(String dept, String nama, long gaji) {}
+        List<Karyawan> tim = List.of(
+                new Karyawan("it", "Budi", 9_000_000), new Karyawan("it", "Ani", 12_000_000),
+                new Karyawan("hr", "Cici", 7_000_000), new Karyawan("hr", "Dedi", 6_000_000));
+        Map<String, Map<Boolean, List<String>>> dua = tim.stream().collect(
+                Collectors.groupingBy(Karyawan::dept,
+                        Collectors.groupingBy(k -> k.gaji() > 8_000_000,
+                                Collectors.mapping(Karyawan::nama, Collectors.toList()))));
+        System.out.println("nested grouping " + dua);
+        Map<String, Optional<Karyawan>> topPerDept = tim.stream().collect(
+                Collectors.groupingBy(Karyawan::dept,
+                        Collectors.maxBy(Comparator.comparingLong(Karyawan::gaji))));
+        System.out.println("top gaji per dept " + topPerDept.entrySet().stream()
+                .map(e -> e.getKey() + "=" + e.getValue().map(Karyawan::nama).orElse("-")).toList());
+        Map<String, Double> rata = tim.stream().collect(
+                Collectors.groupingBy(Karyawan::dept, Collectors.averagingLong(Karyawan::gaji)));
+        System.out.println("rata gaji " + rata);
+
+        // parallelStream: hanya untung untuk data besar + operasi CPU-bound murni
+        long t0 = System.nanoTime();
+        long sumSerial = IntStream.rangeClosed(1, 2_000_000).mapToLong(i -> (long) i * i).sum();
+        long t1 = System.nanoTime();
+        long sumParalel = IntStream.rangeClosed(1, 2_000_000).parallel().mapToLong(i -> (long) i * i).sum();
+        long t2 = System.nanoTime();
+        System.out.println("serial==parallel " + (sumSerial == sumParalel)
+                + " serial " + (t1 - t0) / 1_000_000 + "ms paralel " + (t2 - t1) / 1_000_000 + "ms");
+
+        // Jebakan paralel: state mutable bersama & urutan forEach acak
+        System.out.println("jangan pakai variabel luar non-thread-safe di parallelStream");
+        System.out.println("parallel hasil terurut jika pakai forEachOrdered: "
+                + IntStream.range(0, 5).parallel().mapToObj(Integer::toString)
+                        .collect(Collectors.joining(",")));
+
+        // Stream tidak untuk mengubah state: peek hanya debug
+        System.out.println("toList immutable " + Stream.of(1, 2).toList());
+    }
+}
+```
+
+---
+
+## `java:text-regex`
+
+> Pattern/Matcher, group bernama, replaceAll/replaceAll(Function), split limit, backtracking.
+
+```java
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+
+class LangRegex {
+    public static void main(String[] args) {
+        // Compile sekali, pakai berkali-kali. Pattern immutable dan thread-safe.
+        Pattern tanggal = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})");
+        Matcher m = tanggal.matcher("dirilis 2024-01-31 lalu 2025-12-25");
+        while (m.find()) {
+            System.out.println("match " + m.group() + " -> tahun " + m.group(1)
+                    + " bulan " + m.group(2) + " hari " + m.group(3)
+                    + " pada " + m.start() + ".." + m.end());
+        }
+        System.out.println("matches() = seluruh string " + tanggal.matcher("2024-01-31").matches()
+                + " / find() = sebagian " + tanggal.matcher("x 2024-01-31 y").find());
+
+        // Group bernama (Java 7+)
+        Pattern nama = Pattern.compile("(?<user>[\\w.]+)@(?<domain>[\\w.]+)");
+        Matcher mn = nama.matcher("kontak: budi.s@mail.co.id, ani@x.io");
+        while (mn.find()) System.out.println("email " + mn.group("user") + " @" + mn.group("domain"));
+
+        // Greedy vs reluctant vs possessive
+        String html = "<b>satu</b><i>dua</i>";
+        System.out.println("greedy  " + Pattern.compile("<.+>").matcher(html).replaceAll("#"));
+        System.out.println("reluctant " + Pattern.compile("<.+?>").matcher(html).replaceAll("#"));
+        System.out.println("possessive " + Pattern.compile("<.+>").matcher("<b>x").lookingAt());
+
+        // replaceAll / replaceFirst / replaceAll dengan function
+        String kotor = "a  b   c";
+        System.out.println("replaceAll spasi " + kotor.replaceAll("\\s+", " "));
+        System.out.println("replaceFirst " + "a-b-c".replaceFirst("-", "+"));
+        System.out.println("replaceAll function " + Pattern.compile("[a-c]")
+                .matcher("abcxyz").replaceAll(r -> r.group().toUpperCase()));
+        // \$1 pada replacement string
+        System.out.println("grup di replacement " + "2024-01-31".replaceAll("(\\d{4})-(\\d{2})-(\\d{2})", "\$2/\$3/\$1"));
+        System.out.println("quote literal " + "a.b".replaceAll(Pattern.quote("."), "-"));
+
+        // split: argumen kedua adalah limit (-1 mempertahankan trailing kosong)
+        System.out.println("split " + java.util.Arrays.toString("a1b22c".split("\\d+"))
+                + " limit 2 " + java.util.Arrays.toString("a1b22c".split("\\d+", 2))
+                + " trailing " + java.util.Arrays.toString("a,b,,".split(",", -1)));
+        System.out.println("Pattern.splitAsStream " + Pattern.compile(",")
+                .splitAsStream("x,y,z").map(String::toUpperCase).toList());
+
+        // Karakter class dan predefined
+        System.out.println("\\d\\w\\s " + Pattern.matches("\\d+", "123") + " "
+                + "abc_1".matches("\\w+") + " " + " ".matches("\\s"));
+        System.out.println("negasi [^abc] " + "xyz".matches("[^abc]+"));
+        System.out.println("lookahead " + "harga100".replaceAll("(?=\\d)", " Rp"));
+        System.out.println("boundary " + java.util.Arrays.toString("kata kata1 kata".split("\\bkata\\b")));
+
+        // Flags: CASE_INSENSITIVE, MULTILINE, DOTALL, UNICODE_CASE
+        System.out.println("flag ci " + Pattern.compile("halo", Pattern.CASE_INSENSITIVE).matcher("HALO").find());
+        System.out.println("dotall " + Pattern.compile("a.b", Pattern.DOTALL).matcher("a\nb").find()
+                + " tanpa dotall " + Pattern.compile("a.b").matcher("a\nb").find());
+        System.out.println("multiline " + Pattern.compile("^b", Pattern.MULTILINE).matcher("a\nb").find());
+
+        // Backreference: mendeteksi kata berulang
+        Matcher ulang = Pattern.compile("\\b(\\w+)\\s+\\1\\b").matcher("ini kata kata dobel");
+        System.out.println("backreference " + (ulang.find() ? ulang.group(1) : "tidak ada"));
+
+        // Jebakan: exception untuk pattern salah, dan backtracking katastrofik
+        try {
+            Pattern.compile("[a-");
+        } catch (PatternSyntaxException e) {
+            System.out.println("PatternSyntaxException: " + e.getDescription());
+        }
+        long t0 = System.nanoTime();
+        Pattern.compile("(a+)+\$").matcher("aaaaaaaaaaaaaaaaaaaaaaaaaaaaX").matches();
+        System.out.println("backtracking eksponensial selesai dalam " + (System.nanoTime() - t0) / 1_000_000 + "ms");
+
+        // Java tidak punya replace callback di Matcher, pakai appendReplacement manual
+        Matcher ganti = Pattern.compile("\\d+").matcher("naik 5 dan 10");
+        StringBuilder sb = new StringBuilder();
+        while (ganti.find()) ganti.appendReplacement(sb, String.valueOf(Integer.parseInt(ganti.group()) * 2));
+        ganti.appendTail(sb);
+        System.out.println("appendReplacement " + sb);
+    }
+}
+```
+
+---
+
+## `java:text-format`
+
+> String.format, spec %s %d %f %b %x %n, Locale, NumberFormat, DateTimeFormatter, MessageFormat.
+
+```java
+import java.text.MessageFormat;
+import java.text.NumberFormat;
+import java.text.ParseException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+class LangFormat {
+    public static void main(String[] args) {
+        // Spec dasar: %s %d %f %b %c %x %o %e, lebar, presisi, padding, argumen index
+        System.out.println(String.format("%s|%d|%.2f|%b|%c|%x|%o|%e",
+                "teks", 42, Math.PI, true, 'A', 255, 8, 12345.6789));
+        System.out.println(String.format("kanan %8s| kiri %-8s| nol %05d| plus %+d| ribuan %,d",
+                "abc", "abc", 42, 7, 1_234_567));
+        System.out.println(String.format("index %1\$s-%2\$s-%1\$s", "a", "b"));
+        System.out.println("%f default 6 desimal " + String.format("%f", Math.PI)
+                + " / %.3f " + String.format("%.3f", Math.PI));
+        System.out.printf("printf menulis ke stream: %s %d%n", "halo", 1);
+
+        // Jebakan: spec tidak cocok -> IllegalFormatException/UnknownFormatConversionException
+        try {
+            String.format("%d", "bukan angka");
+        } catch (java.util.IllegalFormatConversionException e) {
+            System.out.println("format salah -> " + e.getMessage());
+        }
+        try {
+            String.format("%d", (Object) null);
+        } catch (java.util.IllegalFormatConversionException e) {
+            System.out.println("%d dengan null -> " + e.getConversion() + " " + e.getClass().getSimpleName());
+        }
+        System.out.println("lebihan argumen diabaikan: " + String.format("%s", "a", "b"));
+
+        // Locale menentukan desimal dan pemisah: format uang berbeda per negara
+        double nilai = 1_234_567.891;
+        System.out.println("default " + String.format("%,.2f", nilai));
+        System.out.println("id-ID  " + String.format(Locale.forLanguageTag("id-ID"), "%,.2f", nilai));
+        System.out.println("de-DE  " + String.format(Locale.GERMANY, "%,.2f", nilai));
+        System.out.println("LOCALE.ROOT (deterministik) " + String.format(Locale.ROOT, "%,.2f", nilai));
+
+        // NumberFormat: mata uang dan persen
+        NumberFormat uang = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("id-ID"));
+        NumberFormat persen = NumberFormat.getPercentInstance(Locale.ROOT);
+        System.out.println("currency " + uang.format(1_234_567.891) + " / percent " + persen.format(0.256));
+        NumberFormat angka = NumberFormat.getNumberInstance(Locale.ROOT);
+        angka.setMaximumFractionDigits(3);
+        System.out.println("number maxFrac " + angka.format(Math.PI));
+        System.out.println("integer instance " + NumberFormat.getIntegerInstance(Locale.ROOT).format(1234.99));
+        try {
+            System.out.println("parse balik " + NumberFormat.getNumberInstance(Locale.ROOT).parse("1,234.5"));
+        } catch (ParseException e) {
+            System.out.println("ParseException");
+        }
+
+        // java.time formatting dan parsing
+        LocalDate d = LocalDate.of(2024, 1, 31);
+        System.out.println("ISO " + d.format(DateTimeFormatter.ISO_LOCAL_DATE));
+        System.out.println("custom " + d.format(DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.forLanguageTag("id-ID"))));
+        System.out.println("parse " + LocalDate.parse("31/12/2024", DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        LocalDateTime dt = LocalDateTime.of(2024, 1, 31, 14, 5, 9);
+        System.out.println("datetime " + dt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                + " ISO_INSTANT " + ZonedDateTime.of(dt, ZoneId.of("Asia/Jakarta"))
+                        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        System.out.println("DateTimeFormatter aman dipakai bersama (immutable & thread-safe)");
+
+        // MessageFormat: placeholder bernomor, cocok untuk teks yang dilokalkan
+        System.out.println(MessageFormat.format("Halo {0}, total {1,number,#,###.00} " +
+                "pada {2,date,yyyy-MM-dd}", "Budi", 1_250_000.5, new java.util.Date(0)));
+
+        // Angka heksadesimal dan biner
+        System.out.println("hex " + Integer.toHexString(48879) + " biner " + Integer.toBinaryString(10)
+                + " format %08x " + String.format("%08x", 255));
+
+        // StringBuilder sb = new StringBuilder().append... lebih cepat untuk gabungan banyak nilai
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 3; i++) sb.append(i).append(i < 2 ? ", " : "");
+        System.out.println("builder " + sb);
+    }
+}
+```
+
+---
+
+## `java:text-charset`
+
+> StandardCharsets, encode/decode, Charset, URL encoding, code point, Normalizer.
+
+```java
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.Base64;
+
+class LangCharset {
+    public static void main(String[] args) throws Exception {
+        String teks = "Halo, café 日本 👍";
+
+        // Encode/decode harus selalu eksplisit; default platform bisa berbeda-beda
+        byte[] utf8 = teks.getBytes(StandardCharsets.UTF_8);
+        byte[] latin = teks.getBytes(StandardCharsets.ISO_8859_1);   // data hilang
+        System.out.println("UTF-8 bytes " + utf8.length + " ISO-8859-1 bytes " + latin.length);
+        System.out.println("decode UTF-8 " + new String(utf8, StandardCharsets.UTF_8));
+        System.out.println("decode latin (rusak) " + new String(latin, StandardCharsets.ISO_8859_1));
+        System.out.println("default charset " + Charset.defaultCharset());
+
+        // Charset lookup dan kanonik
+        Charset cs = Charset.forName("UTF-8");
+        System.out.println("nama kanonik " + cs.name() + " alias " + cs.aliases().contains("utf8")
+                + " didukung " + Charset.isSupported("Shift_JIS")
+                + " encoder maks " + cs.newEncoder().maxBytesPerChar());
+
+        // Decoder strict: error saat byte tidak valid, tidak diam-diam diganti
+        byte[] rusak = {(byte) 0xC3, (byte) 0x28};   // sekuens UTF-8 tidak sah
+        System.out.println("decode longgar " + new String(rusak, StandardCharsets.UTF_8));
+        var decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT);
+        try {
+            decoder.decode(ByteBuffer.wrap(rusak));
+        } catch (java.nio.charset.CharacterCodingException e) {
+            System.out.println("decoder REPORT -> " + e.getClass().getSimpleName());
+        }
+        var longgar = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE);
+        System.out.println("decoder REPLACE -> " + longgar.decode(ByteBuffer.wrap(rusak)));
+
+        // Code point vs char (UTF-16 unit)
+        System.out.println("length=" + teks.length() + " codePoints=" + teks.codePointCount(0, teks.length()));
+        teks.codePoints().forEach(cp -> {
+            if (cp > 0x2000) System.out.println("  codePoint U+" + Integer.toHexString(cp).toUpperCase()
+                    + " (" + new String(Character.toChars(cp)) + ")");
+        });
+        int cp = "👍".codePointAt(0);
+        System.out.println("emoji jadi 2 char, codePoint U+" + Integer.toHexString(cp).toUpperCase()
+                + " charCount " + Character.charCount(cp));
+
+        // Normalisasi Unicode: bentuk gabungan vs precomposed punya panjang berbeda
+        String decomposed = Normalizer.normalize("é", Normalizer.Form.NFD);
+        String composed = Normalizer.normalize(decomposed, Normalizer.Form.NFC);
+        System.out.println("NFD length " + decomposed.length() + " NFC length " + composed.length()
+                + " equals NFD vs NFC " + decomposed.equals(composed));
+
+        // URL encoding: spasi jadi + atau %20, UTF-8 wajib disebut
+        String q = "café & teh 日本";
+        String enc = URLEncoder.encode(q, StandardCharsets.UTF_8);
+        System.out.println("encoded " + enc);
+        System.out.println("decoded " + URLDecoder.decode(enc, StandardCharsets.UTF_8));
+
+        // Base64 untuk byte biner (bukan enkripsi)
+        String b64 = Base64.getEncoder().encodeToString(utf8);
+        System.out.println("base64 " + b64.substring(0, 24) + "... decode sama? "
+                + java.util.Arrays.equals(Base64.getDecoder().decode(b64), utf8));
+        System.out.println("url-safe " + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(new byte[]{1, (byte) 0xFB, (byte) 0xFF}));
+
+        // byte <-> char dengan ByteBuffer (lihat juga java:nio-buffer)
+        ByteBuffer bb = StandardCharsets.UTF_8.encode("abc");
+        System.out.println("ByteBuffer remaining " + bb.remaining());
+    }
+}
+```
+
+---
+
+## `java:io-path`
+
+> Path resolve/normalize/relativize, Files read/write/lines/walk/copy, temp dir, atribut.
+
+```java
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
+
+class LangPath {
+    public static void main(String[] args) throws IOException {
+        // Path tidak menyentuh disk; aman dibuat dan digabung
+        Path base = Path.of("/tmp", "java-path-demo");
+        Path dok = base.resolve("dok").resolve("catatan.txt");
+        System.out.println("resolve " + dok);
+        System.out.println("parent " + dok.getParent() + " filename " + dok.getFileName()
+                + " absolut? " + dok.isAbsolute() + " akar " + dok.getRoot());
+        System.out.println("normalize " + Path.of("/tmp/./a/../b").normalize());
+        System.out.println("relativize " + base.relativize(dok));
+        System.out.println("toAbsolutePath " + dok.toAbsolutePath().startsWith("/"));
+
+        // Buat direktori dan tulis file (Java 11+: writeString/readString)
+        Files.createDirectories(dok.getParent());
+        Path file = dok;
+        Files.writeString(file, "baris 1\nbaris 2\n");
+        Files.writeString(base.resolve("lain.txt"), "isi lain");
+        System.out.println("readString " + Files.readString(file).replace("\n", "|"));
+        System.out.println("readAllLines " + Files.readAllLines(file));
+        System.out.println("lines stream " + Files.lines(file).map(String::toUpperCase).toList());
+
+        // Append dan ukuran
+        Files.writeString(file, "baris 3\n", java.nio.file.StandardOpenOption.APPEND);
+        System.out.println("size " + Files.size(file) + " bytes, baris " + Files.lines(file).count());
+
+        // Metadata
+        System.out.println("exists " + Files.exists(file) + " regularFile " + Files.isRegularFile(file)
+                + " directory " + Files.isDirectory(dok.getParent())
+                + " writable " + Files.isWritable(file));
+        System.out.println("lastModified " + Files.getLastModifiedTime(file).toInstant().isBefore(java.time.Instant.now().plusSeconds(1)));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(0));
+        System.out.println("mtime setelah diubah " + Files.getLastModifiedTime(file).toInstant());
+
+        // Walk dan list: harus ditutup (try-with-resources), walk mengikuti kedalaman
+        try (Stream<Path> s = Files.walk(base)) {
+            System.out.println("walk:");
+            s.forEach(p -> System.out.println("  " + base.relativize(p)));
+        }
+        try (Stream<Path> s = Files.list(base)) {
+            System.out.println("list " + s.map(p -> p.getFileName().toString()).sorted().toList());
+        }
+        try (Stream<Path> s = Files.find(base, 2, (p, attr) -> attr.isRegularFile())) {
+            System.out.println("find regular files " + s.count());
+        }
+        System.out.println("glob *.txt " + Files.newDirectoryStream(base, "*.txt").iterator().hasNext());
+
+        // Copy, move, delete
+        Path salinan = base.resolve("salinan.txt");
+        Files.copy(file, salinan, StandardCopyOption.REPLACE_EXISTING);
+        System.out.println("copy ada " + Files.exists(salinan) + " isi sama "
+                + Files.readString(file).equals(Files.readString(salinan)));
+        Path pindah = base.resolve("pindah.txt");
+        Files.move(salinan, pindah, StandardCopyOption.REPLACE_EXISTING);
+        System.out.println("move " + Files.exists(pindah) + " asal hilang " + !Files.exists(salinan));
+
+        // Temp file dan dir otomatis
+        Path tmp = Files.createTempFile("demo", ".txt");
+        Files.writeString(tmp, "sementara");
+        System.out.println("temp " + tmp.getFileName() + " isi " + Files.readString(tmp));
+
+        // Symlink: exists tanpa follow link bisa beda
+        Path link = base.resolve("tautan.txt");
+        try {
+            Files.deleteIfExists(link);
+            Files.createSymbolicLink(link, pindah.getFileName());
+            System.out.println("symlink isSymbolicLink " + Files.isSymbolicLink(link)
+                    + " exists(nofollow) " + Files.exists(link, LinkOption.NOFOLLOW_LINKS)
+                    + " target " + Files.readSymbolicLink(link));
+        } catch (UnsupportedOperationException | IOException e) {
+            System.out.println("symlink tidak didukung: " + e.getClass().getSimpleName());
+        }
+
+        // IOException adalah checked: readString file tidak ada melempar NoSuchFileException
+        try {
+            Files.readString(base.resolve("tidak-ada.txt"));
+        } catch (java.nio.file.NoSuchFileException e) {
+            System.out.println("NoSuchFileException: " + e.getMessage());
+        }
+
+        // Bersih-bersih: hapus isi direktori lalu direktorinya
+        try (Stream<Path> s = Files.walk(base)) {
+            s.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try { Files.deleteIfExists(p); } catch (IOException e) { throw new RuntimeException(e); }
+            });
+        }
+        System.out.println("dibersihkan " + !Files.exists(base) + " (tmp " + tmp.getFileName() + " masih ada)");
+        Files.deleteIfExists(tmp);
+        List<String> kosong = List.of();
+        System.out.println("sisa " + kosong.size());
+    }
+}
+```
+
+---
+
+## `java:io-streams`
+
+> InputStream/OutputStream byte, Buffered, transferTo, DataStream, Files.copy, inflate/deflate.
+
+```java
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+class LangStreams {
+    public static void main(String[] args) throws Exception {
+        // OutputStream itu abstrak, dipakai lewat subclass; ByteArrayOutputStream untuk demo
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (OutputStream os = new BufferedOutputStream(out)) {
+            os.write("halo".getBytes(StandardCharsets.UTF_8));
+            os.write('!');                                  // int 0..255
+            os.write(new byte[]{10, 20, 30});
+            os.flush();                                     // buffer wajib di-flush
+        }
+        byte[] data = out.toByteArray();
+        System.out.println("bytes " + Arrays.toString(data) + " panjang " + data.length);
+
+        // InputStream: read() -1 = EOF; read(byte[]) boleh short read
+        try (InputStream is = new BufferedInputStream(new ByteArrayInputStream(data))) {
+            System.out.println("available " + is.available());
+            int b = is.read();
+            byte[] buf = new byte[4];
+            int n = is.read(buf);
+            System.out.println("read satu byte " + b + " lalu " + n + " byte " + new String(buf, 0, n, StandardCharsets.UTF_8));
+            System.out.println("skip " + is.skip(1) + " sisa " + is.readAllBytes().length + " byte");
+            System.out.println("read kedua setelah habis " + is.read());
+        }
+
+        // transferTo (Java 9+) dan readAllBytes/readNBytes
+        ByteArrayInputStream a = new ByteArrayInputStream("sumber".getBytes(StandardCharsets.UTF_8));
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        long disalin = a.transferTo(b);
+        System.out.println("transferTo " + disalin + " byte -> " + b);
+
+        // DataOutputStream: tipe primitif big-endian, dibaca dengan urutan yang sama
+        ByteArrayOutputStream bin = new ByteArrayOutputStream();
+        try (DataOutputStream dos = new DataOutputStream(bin)) {
+            dos.writeInt(42);
+            dos.writeLong(9_000_000_000L);
+            dos.writeUTF("teks");
+            dos.writeBoolean(true);
+        }
+        try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(bin.toByteArray()))) {
+            System.out.println("DataStream " + dis.readInt() + " " + dis.readLong() + " "
+                    + dis.readUTF() + " " + dis.readBoolean() + " tersisa " + dis.available());
+        }
+
+        // GZIP: kompresi stream, berguna sebelum menyimpan/mengirim
+        ByteArrayOutputStream kecil = new ByteArrayOutputStream();
+        byte[] mentah = "aaaaaaaaaabbbbbbbbbbcccccccccc".repeat(10).getBytes(StandardCharsets.UTF_8);
+        try (OutputStream gz = new GZIPOutputStream(kecil)) {
+            gz.write(mentah);
+        }
+        byte[] terkompresi = kecil.toByteArray();
+        System.out.println("gzip " + mentah.length + " -> " + terkompresi.length + " byte");
+        try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(terkompresi))) {
+            System.out.println("inflate sama? " + Arrays.equals(in.readAllBytes(), mentah));
+        }
+
+        // File: Files.newInputStream/OutputStream + copy, dibandingkan dengan stream manual
+        Path tmp = Files.createTempFile("stream", ".bin");
+        try (OutputStream os = Files.newOutputStream(tmp)) {
+            os.write(data);
+        }
+        try (InputStream is = Files.newInputStream(tmp)) {
+            System.out.println("file " + Files.size(tmp) + " byte -> " + new String(is.readNBytes(4), StandardCharsets.UTF_8));
+        }
+        Path tmp2 = Files.createTempFile("stream2", ".bin");
+        Files.copy(tmp, tmp2, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        System.out.println("Files.copy sama? " + Files.mismatch(tmp, tmp2) + " (-1 artinya identik)");
+
+        // Jebakan: stream harus ditutup, jangan menelan IOException, dan jangan buffer tanpa flush
+        Files.deleteIfExists(tmp);
+        Files.deleteIfExists(tmp2);
+        System.out.println("InputStream.available() bukan ukuran total; pakai Files.size untuk file");
+    }
+}
+```
+
+---
+
+## `java:io-reader-writer`
+
+> Reader/Writer karakter, BufferedReader.readLine, charset eksplisit, Files.newBufferedWriter.
+
+```java
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+class LangReaderWriter {
+    public static void main(String[] args) throws IOException {
+        // Reader/Writer bekerja dengan char; selalu sebutkan charset
+        StringWriter sw = new StringWriter();
+        try (PrintWriter pw = new PrintWriter(sw)) {
+            pw.println("baris pertama");
+            pw.printf("%d item, %.2f%n", 3, 12.5);
+            pw.print("tanpa newline");
+        }
+        String isi = sw.toString();
+        System.out.println("StringWriter " + isi.lines().count() + " baris");
+        System.out.println(isi);
+
+        // BufferedReader.readLine: split per baris, newline dibuang
+        try (BufferedReader br = new BufferedReader(new StringReader(isi))) {
+            String line;
+            int n = 0;
+            while ((line = br.readLine()) != null) System.out.println("  [" + (++n) + "] " + line);
+        }
+
+        // lines() stream: harus ditutup, dan jangan mengembalikan stream setelah reader tertutup
+        try (BufferedReader br = new BufferedReader(new StringReader("a\nb\nc"))) {
+            System.out.println("lines stream " + br.lines().map(String::toUpperCase).toList());
+        }
+
+        // File: newBufferedWriter mengikuti StandarCharset.UTF_8 default di Java 18+,
+        // tetap tulis eksplisit supaya tidak bergantung platform
+        Path tmp = Files.createTempFile("rw", ".txt");
+        try (BufferedWriter bw = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+            bw.write("halo\n");
+            bw.write("dunia\n");
+        }
+        System.out.println("writeString vs writer sama panjang " + (Files.size(tmp) > 0));
+        try (BufferedReader br = Files.newBufferedReader(tmp, StandardCharsets.UTF_8)) {
+            System.out.println("Files.newBufferedReader " + br.lines().toList());
+        }
+        List<String> semua = Files.readAllLines(tmp, StandardCharsets.UTF_8);
+        System.out.println("readAllLines " + semua);
+
+        // Menulis baris sekaligus (Java 11+)
+        Files.write(tmp, List.of("x", "y"), StandardCharsets.UTF_8);
+        System.out.println("write(List) " + Files.readString(tmp).replace("\n", "|"));
+
+        // Encoding harus dinyatakan: file yang ditulis UTF-8 lalu dibaca ISO-8859-1 rusak
+        Files.writeString(tmp, "café", StandardCharsets.UTF_8);
+        System.out.println("UTF-8 benar  " + Files.readString(tmp, StandardCharsets.UTF_8));
+        System.out.println("dibaca latin " + Files.readString(tmp, StandardCharsets.ISO_8859_1));
+
+        // Reader untuk stdin: System.in bukan buffered, bungkus dulu. Jangan tutup System.in.
+        System.out.println("System.in tersedia " + (System.in != null)
+                + " / argument program " + args.length);
+
+        // TransferReader -> Writer dengan buffer
+        StringReader sr = new StringReader("pindah");
+        StringWriter dst = new StringWriter();
+        sr.transferTo(dst);
+        System.out.println("transferTo " + dst);
+
+        // Console vs System.out: PrintStream mengikuti perilaku println, PrintWriter punya checkError
+        PrintWriter console = new PrintWriter(System.out, true);
+        console.println("PrintWriter autoflush ke System.out");
+        System.out.println("checkError " + console.checkError());
+
+        Files.deleteIfExists(tmp);
+        System.out.println("catatan: newline() memakai pemisah sistem, println(\"\\n\") selalu LF");
+    }
+}
+```
+
+---
+
+## `java:io-nio-buffer`
+
+> ByteBuffer posisi/limit/flip, ByteOrder, view int, channel baca file, MappedByteBuffer.
+
+```java
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+
+class LangNioBuffer {
+    public static void main(String[] args) throws Exception {
+        // ByteBuffer: allocate (heap) vs allocateDirect (off-heap, bagus untuk I/O)
+        ByteBuffer buf = ByteBuffer.allocate(16);
+        System.out.println("awal position " + buf.position() + " limit " + buf.limit() + " capacity " + buf.capacity());
+        buf.put("halo".getBytes(StandardCharsets.UTF_8));
+        buf.putInt(42);
+        System.out.println("setelah put position " + buf.position());
+        buf.flip();                                 // limit = position, position = 0
+        System.out.println("setelah flip position " + buf.position() + " limit " + buf.limit()
+                + " remaining " + buf.remaining());
+        byte[] ambil = new byte[4];
+        buf.get(ambil);
+        System.out.println("get 4 byte -> " + new String(ambil, StandardCharsets.UTF_8) + " int " + buf.getInt()
+                + " remaining " + buf.remaining());
+        buf.clear();
+        System.out.println("setelah clear position " + buf.position() + " limit " + buf.limit());
+
+        // ByteOrder: default BIG_ENDIAN, JFIF/network juga big-endian
+        ByteBuffer endian = ByteBuffer.allocate(8);
+        endian.putInt(1);
+        byte[] be = endian.array().clone();
+        endian.clear().order(ByteOrder.LITTLE_ENDIAN).putInt(1);
+        System.out.println("big-endian " + be[3] + "," + be[2] + "," + be[1] + "," + be[0]
+                + " little-endian " + endian.array()[0] + "," + endian.array()[1]);
+
+        // View: asIntBuffer membaca deretan int tanpa perulangan getInt
+        ByteBuffer ints = ByteBuffer.allocate(3 * Integer.BYTES);
+        for (int i = 1; i <= 3; i++) ints.putInt(i * 10);
+        ints.flip();
+        System.out.println("view int " + ints.asIntBuffer().get(2) + " limit " + ints.asIntBuffer().limit());
+
+        // duplicate/slice/compact: berbagi isi, tapi posisi sendiri-sendiri
+        ByteBuffer orig = ByteBuffer.wrap("abcdef".getBytes(StandardCharsets.UTF_8));
+        ByteBuffer dup = orig.duplicate();
+        dup.position(2);
+        System.out.println("duplicate membaca dari posisi sendiri " + (char) dup.get() + " orig posisi " + orig.position());
+        ByteBuffer slice = orig.slice(3, 2);
+        System.out.println("slice " + new String(slice.array(), slice.arrayOffset(), slice.remaining(), StandardCharsets.UTF_8));
+        ByteBuffer kecil = ByteBuffer.wrap(new byte[]{1, 2, 3, 4});
+        kecil.position(2);
+        kecil.compact();                            // sisa dipindah ke awal, posisi = remaining
+        System.out.println("compact position " + kecil.position() + " limit " + kecil.limit());
+
+        // Channel + file: baca dan tulis dengan ByteBuffer, cek return value read()
+        Path tmp = Files.createTempFile("nio", ".bin");
+        try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.WRITE)) {
+            ByteBuffer tulis = ByteBuffer.allocate(64);
+            tulis.put("baris satu\nbaris dua\n".getBytes(StandardCharsets.UTF_8)).flip();
+            while (tulis.hasRemaining()) ch.write(tulis);     // write boleh parsial
+        }
+        try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.READ)) {
+            ByteBuffer baca = ByteBuffer.allocate((int) ch.size());
+            while (baca.hasRemaining() && ch.read(baca) > 0) { /* isi buffer */ }
+            baca.flip();
+            System.out.println("channel baca " + ch.size() + " byte: "
+                    + new String(baca.array(), 0, baca.limit(), StandardCharsets.UTF_8).replace("\n", "|"));
+            ch.position(6);                                    // seek
+            ByteBuffer potong = ByteBuffer.allocate(4);
+            ch.read(potong);
+            System.out.println("setelah position(6) " + new String(potong.array(), StandardCharsets.UTF_8));
+        }
+
+        // MappedByteBuffer: file besar tanpa copy ke heap
+        try (RandomAccessFile raf = new RandomAccessFile(tmp.toFile(), "r");
+             FileChannel ch = raf.getChannel()) {
+            var map = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size());
+            System.out.println("mapped isLoaded " + map.isLoaded() + " byte pertama " + (char) map.get(0));
+        }
+
+        // Files.readAllBytes dan decode mudah; ByteBuffer dipakai saat butuh kontrol atau performa
+        System.out.println("readAllBytes " + Files.readAllBytes(tmp).length + " byte");
+        Files.deleteIfExists(tmp);
+        System.out.println("alokasi buffer: wrap/allocate gratis, allocateDirect mahal jadi pakai ulang");
+    }
+}
+```
+
+---
+
+## `java:io-console-process`
+
+> System.in/out/err, Console (null saat redirect), ProcessBuilder pipa output, exit code.
+
+```java
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
+
+class LangConsoleProcess {
+    static int bacaJumlahBaris(InputStream in) throws IOException {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            int n = 0;
+            while (br.readLine() != null) n++;
+            return n;
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        // Tiga stream standar: in untuk baca, out untuk data, err untuk diagnostik
+        System.out.println("-- stdout");
+        System.err.println("-- stderr (tetap terlihat, tapi bisa dipisah saat redirect)");
+        System.err.flush();
+
+        // Console hanya ada kalau JVM punya terminal nyata; null saat output di-redirect
+        var console = System.console();
+        System.out.println("System.console() ada? " + (console != null)
+                + (console == null ? " (redirect/pipe)" : " (interaktif)"));
+
+        // readPassword tidak menggemakan input, tapi tidak bisa dipalsukan di test
+        System.out.println("baca input dari stdin (bukan interaktif di sini)");
+
+        // Pola baca stdin untuk program CLI
+        InputStream palsu = new ByteArrayInputStream("satu\ndua\ntiga\n".getBytes(StandardCharsets.UTF_8));
+        System.out.println("baris dari stdin " + bacaJumlahBaris(palsu));
+
+        // Redirect System.out sementara untuk menangkap output (dipakai di testing)
+        PrintStream asli = System.out;
+        ByteArrayOutputStream tangkap = new ByteArrayOutputStream();
+        try {
+            System.setOut(new PrintStream(tangkap, true, StandardCharsets.UTF_8));
+            System.out.println("tertangkap");
+        } finally {
+            System.setOut(asli);     // selalu kembalikan
+        }
+        System.out.println("tangkapan = " + tangkap.toString(StandardCharsets.UTF_8).strip());
+
+        // ProcessBuilder: perintah dijalankan tanpa shell kecuali diminta
+        ProcessBuilder pb = new ProcessBuilder("sh", "-c", "printf 'a\\nb\\n'; printf 'err\\n' 1>&2; exit 7");
+        pb.redirectErrorStream(false);
+        Process p = pb.start();
+        try (InputStream out = p.getInputStream(); InputStream err = p.getErrorStream()) {
+            String ko = new String(out.readAllBytes(), StandardCharsets.UTF_8).strip();
+            String ke = new String(err.readAllBytes(), StandardCharsets.UTF_8).strip();
+            int kode = p.waitFor();
+            System.out.println("stdout=[" + ko.replace("\n", "|") + "] stderr=" + ke + " exit=" + kode);
+        }
+        System.out.println("isAlive " + p.isAlive());
+
+        // Timeout: jangan waitFor() tanpa batas di produksi
+        ProcessBuilder lambat = new ProcessBuilder("sh", "-c", "sleep 5");
+        Process lp = lambat.start();
+        boolean selesai = lp.waitFor(200, TimeUnit.MILLISECONDS);
+        System.out.println("waitFor(200ms) selesai? " + selesai);
+        if (!selesai) lp.destroyForcibly();
+        System.out.println("setelah destroy exit " + lp.waitFor());
+
+        // Command tidak ada -> IOException, bukan output kosong
+        try {
+            new ProcessBuilder("perintah-tidak-ada-xyz").start();
+        } catch (IOException e) {
+            System.out.println("IOException: " + e.getMessage());
+        }
+
+        // Mengirim input ke proses: tulis ke getOutputStream()
+        ProcessBuilder cat = new ProcessBuilder("cat");
+        Process cp = cat.start();
+        try (var stdin = cp.getOutputStream()) {
+            stdin.write("kirim ke subproses\n".getBytes(StandardCharsets.UTF_8));
+        }
+        System.out.println("echo balik = " + new String(cp.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip());
+
+        // Environment dan working directory per proses
+        ProcessBuilder env = new ProcessBuilder("sh", "-c", "echo \$DEMO_VAR; pwd");
+        env.environment().put("DEMO_VAR", "nilai-demo");
+        env.directory(new java.io.File("/tmp"));
+        Process ep = env.start();
+        System.out.println("env+cwd -> " + new String(ep.getInputStream().readAllBytes(), StandardCharsets.UTF_8)
+                .strip().replace("\n", " / "));
+    }
+}
+```
+
+---
+
+## `java:thread-basic`
+
+> Thread/Runnable, join, interrupt, volatile vs synchronized, daemon, Thread.ofVirtual.
+
+```java
+class LangThreadBasic {
+    static volatile boolean stop = false;      // volatile: perubahan terlihat antar thread
+    static int counter = 0;                    // tidak aman tanpa sinkronisasi
+
+    static synchronized void increment() { counter++; }   // monitor pada Class
+
+    public static void main(String[] args) throws Exception {
+        // Runnable vs Thread: Runnable lebih fleksibel (bisa dijalankan executor)
+        Runnable tugas = () -> System.out.println("  jalan di " + Thread.currentThread().getName());
+        Thread t1 = new Thread(tugas, "pekerja-1");
+        t1.start();
+        t1.join();                              // tunggu selesai
+        System.out.println("setelah join isAlive=" + t1.isAlive() + " state=" + t1.getState());
+
+        // sleep mengembalikan InterruptedException (checked) dan bisa diinterupsi
+        Thread tidur = new Thread(() -> {
+            try {
+                Thread.sleep(5_000);
+                System.out.println("tidak akan sampai sini");
+            } catch (InterruptedException e) {
+                System.out.println("  diinterupsi, flag: " + Thread.currentThread().isInterrupted());
+                Thread.currentThread().interrupt();   // pulihkan flag
+            }
+        });
+        tidur.start();
+        Thread.sleep(50);
+        tidur.interrupt();
+        tidur.join();
+        System.out.println("interrupt selesai, state=" + tidur.getState());
+
+        // volatile untuk flag berhenti: loop berhenti tanpa lock
+        Thread pekerja = new Thread(() -> {
+            int iterasi = 0;
+            while (!stop) iterasi++;
+            System.out.println("  berhenti setelah " + iterasi + " iterasi");
+        });
+        pekerja.start();
+        Thread.sleep(20);
+        stop = true;
+        pekerja.join();
+
+        // Race condition: 4 thread x 10.000 increment tanpa sinkronisasi -> hasil < 40.000
+        counter = 0;
+        Thread[] boros = new Thread[4];
+        for (int i = 0; i < boros.length; i++) {
+            boros[i] = new Thread(() -> { for (int k = 0; k < 10_000; k++) counter++; });
+            boros[i].start();
+        }
+        for (Thread b : boros) b.join();
+        System.out.println("counter tanpa sinkronisasi (bisa < 40000) = " + counter);
+
+        counter = 0;
+        Thread[] aman = new Thread[4];
+        for (int i = 0; i < aman.length; i++) {
+            aman[i] = new Thread(() -> { for (int k = 0; k < 10_000; k++) increment(); });
+            aman[i].start();
+        }
+        for (Thread a : aman) a.join();
+        System.out.println("counter synchronized = " + counter);
+
+        // Daemon: tidak menahan JVM tetap hidup
+        Thread daemon = new Thread(() -> {
+            while (true) {
+                try { Thread.sleep(1_000); } catch (InterruptedException e) { return; }
+            }
+        });
+        daemon.setDaemon(true);
+        daemon.start();
+        System.out.println("daemon? " + daemon.isDaemon() + " prioritas " + daemon.getPriority());
+
+        // Thread.ofVirtual (Java 21): ringan, dibuat jutaan, cocok untuk I/O blocking
+        Thread virtual = Thread.ofVirtual().name("v-1").start(
+                () -> System.out.println("  virtual? " + Thread.currentThread().isVirtual()));
+        virtual.join();
+
+        // Uncaught exception handler: tanpa ini stack trace hanya ke stderr
+        Thread gagal = new Thread(() -> { throw new IllegalStateException("gagal disengaja"); });
+        gagal.setUncaughtExceptionHandler((th, e) ->
+                System.out.println("handler: " + th.getName() + " -> " + e.getMessage()));
+        gagal.start();
+        gagal.join();
+
+        System.out.println("main thread " + Thread.currentThread().getName()
+                + " aktif " + Thread.activeCount());
+    }
+}
+```
+
+---
+
+## `java:thread-executor`
+
+> ExecutorService, submit/invokeAll/shutdown, pool sizing, virtual thread per task (21).
+
+```java
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+class LangExecutor {
+    public static void main(String[] args) throws Exception {
+        // Pool berukuran tetap: jumlah thread dibatasi, tugas mengantre
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        System.out.println("pool " + pool.getClass().getSimpleName());
+        // submit(Runnable) -> Future<?>, submit(Callable) -> Future<T> yang membawa hasil
+        Future<Integer> f1 = pool.submit(() -> 21 * 2);
+        Future<String> f2 = pool.submit(() -> "hasil-" + Thread.currentThread().getName());
+        System.out.println("future " + f1.get() + " " + f2.get());
+        System.out.println("get() memblokir sampai selesai; timeouts tersedia di get(timeout, unit)");
+
+        // Exception di dalam Callable dibungkus ExecutionException
+        Future<Integer> gagal = pool.submit(() -> {
+            throw new IllegalStateException("tugas gagal");
+        });
+        try {
+            gagal.get();
+        } catch (ExecutionException e) {
+            System.out.println("ExecutionException cause=" + e.getCause().getClass().getSimpleName()
+                    + " msg=" + e.getCause().getMessage());
+        }
+
+        // invokeAll: jalankan banyak Callable, tunggu semua
+        List<Callable<Integer>> tugas = List.of(() -> 1, () -> 2, () -> 3);
+        List<Future<Integer>> hasil = pool.invokeAll(tugas);
+        int total = 0;
+        for (Future<Integer> h : hasil) total += h.get();
+        System.out.println("invokeAll total " + total);
+        System.out.println("invokeAny (yang pertama selesai) " + pool.invokeAny(tugas));
+
+        // Shutdown: berhenti menerima tugas baru, tugas yang sudah masuk diselesaikan
+        pool.shutdown();
+        System.out.println("shutdown dipanggil, isShutdown=" + pool.isShutdown());
+        boolean beres = pool.awaitTermination(5, TimeUnit.SECONDS);
+        System.out.println("terminated=" + pool.isTerminated() + " dalam 5s? " + beres);
+        try {
+            pool.submit(() -> 1);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            System.out.println("submit setelah shutdown -> RejectedExecutionException");
+        }
+
+        // Virtual thread per task (Java 21): model yang disarankan untuk beban I/O
+        AtomicInteger selesai = new AtomicInteger();
+        try (ExecutorService vt = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 5_000; i++) {
+                vt.submit(() -> {
+                    selesai.incrementAndGet();
+                    return null;
+                });
+            }
+        }                                   // close() menunggu semua selesai
+        System.out.println("virtual threads selesai " + selesai.get());
+
+        // Pool kecil vs virtual: blocked thread pada platform thread menghabiskan OS thread
+        try (ExecutorService v2 = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Long> id = v2.submit(() -> Thread.currentThread().threadId());
+            System.out.println("virtual thread id " + id.get() + " (bukan 1 thread per OS thread)");
+        }
+
+        // Single thread executor: serialisasi tugas, berguna untuk akses resource tunggal
+        ExecutorService satu = Executors.newSingleThreadExecutor();
+        Future<Integer> s = satu.submit(() -> 7);
+        System.out.println("singleThread " + s.get());
+        satu.shutdownNow();
+
+        // Sizing: CPU-bound ~ jumlah core; I/O-bound lebih besar atau pakai virtual thread
+        System.out.println("availableProcessors " + Runtime.getRuntime().availableProcessors());
+        System.out.println("jangan pakai Executors.newCachedThreadPool tanpa batas di server");
+    }
+}
+```
+
+---
+
+## `java:thread-sync`
+
+> synchronized vs ReentrantLock, AtomicInteger, LongAdder, urutan lock untuk hindari deadlock.
+
+```java
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.locks.ReentrantLock;
+
+class LangSync {
+    static int tanpaSync = 0;
+    static synchronized void syncMethod() { tanpaSync++; }
+    static final Object KUNCI = new Object();
+
+    static final ReentrantLock lock = new ReentrantLock();
+    static final AtomicInteger atomik = new AtomicInteger();
+    static final LongAdder adder = new LongAdder();
+
+    static void jalanPARalel(Runnable kerja) throws InterruptedException {
+        int n = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        CountDownLatch mulai = new CountDownLatch(1);
+        CountDownLatch selesai = new CountDownLatch(n);
+        for (int i = 0; i < n; i++) {
+            pool.submit(() -> {
+                try {
+                    mulai.await();
+                    for (int k = 0; k < 20_000; k++) kerja.run();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    selesai.countDown();
+                }
+            });
+        }
+        mulai.countDown();
+        selesai.await(10, TimeUnit.SECONDS);
+        pool.shutdownNow();
+    }
+
+    public static void main(String[] args) throws Exception {
+        // Tanpa sinkronisasi: hasil tidak deterministik
+        jalanPARalel(() -> tanpaSync++);
+        System.out.println("tanpa sync (8x20000) = " + tanpaSync + " -> bisa kurang dari 160000");
+
+        // synchronized method
+        jalanPARalel(LangSync::syncMethod);
+        System.out.println("synchronized method = " + tanpaSync);
+
+        // synchronized block pada objek lain: kunci lebih sempit = kurang contention
+        jalanPARalel(() -> { synchronized (KUNCI) { tanpaSync++; } });
+        System.out.println("synchronized block = " + tanpaSync);
+
+        // ReentrantLock: sama aman, plus tryLock, fair mode, dan interupsi
+        tanpaSync = 0;
+        jalanPARalel(() -> {
+            lock.lock();
+            try { tanpaSync++; } finally { lock.unlock(); }   // unlock wajib di finally
+        });
+        System.out.println("ReentrantLock = " + tanpaSync);
+        System.out.println("tryLock() " + lock.tryLock() + " holdCount " + lock.getHoldCount());
+        lock.unlock();
+        System.out.println("isHeldByCurrentThread " + lock.isHeldByCurrentThread());
+
+        // Atomic: operasi CAS tanpa lock, cukup untuk counter
+        jalanPARalel(atomik::incrementAndGet);
+        System.out.println("AtomicInteger = " + atomik.get()
+                + " compareAndSet " + atomik.compareAndSet(atomik.get(), 0) + " -> " + atomik.get());
+        System.out.println("updateAndGet " + new AtomicInteger(5).updateAndGet(v -> v * 3));
+        System.out.println("accumulateAndGet " + new AtomicInteger(5).accumulateAndGet(10, Integer::max));
+
+        // LongAdder: lebih cepat dari AtomicLong saat banyak thread menulis
+        jalanPARalel(adder::increment);
+        System.out.println("LongAdder = " + adder.sum());
+
+        // Deadlock: dua lock diambil dengan urutan berbeda -> hindari dengan urutan global
+        Object A = new Object(), B = new Object();
+        Thread d1 = new Thread(() -> { synchronized (A) { synchronized (B) { System.out.println("d1 dapat A,B"); } } });
+        Thread d2 = new Thread(() -> { synchronized (A) { synchronized (B) { System.out.println("d2 dapat A,B"); } } });
+        d1.start(); d2.start(); d1.join(); d2.join();
+        System.out.println("urutan lock konsisten A lalu B = tidak deadlock");
+
+        // tryLock dengan timeout: strategi menghindari deadlock
+        System.out.println("tryLock(100ms) " + lock.tryLock(100, TimeUnit.MILLISECONDS));
+        if (lock.isHeldByCurrentThread()) lock.unlock();
+
+        // Aturan praktis
+        System.out.println("1) kunci sesempit mungkin 2) jangan panggil kode luar saat memegang lock");
+        System.out.println("3) hindari nested lock 4) volatile cukup untuk flag, bukan untuk counter");
+    }
+}
+```
+
+---
+
+## `java:thread-future`
+
+> CompletableFuture thenApply/thenCompose/allOf/exceptionally/handle, orTimeout (21).
+
+```java
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+class LangFuture {
+    static String lambat(String x, int ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        return x;
+    }
+
+    static int gagal() { throw new IllegalStateException("gagal"); }
+
+    public static void main(String[] args) throws Exception {
+        // supplyAsync: jalan di ForkJoinPool.commonPool secara default
+        CompletableFuture<String> cf = CompletableFuture.supplyAsync(() -> lambat("data", 50));
+        System.out.println("get " + cf.get() + " / isDone " + cf.isDone());
+
+        // Rantai sinkron: thenApply (transformasi) vs thenAccept (konsumsi) vs thenRun (abaikan nilai)
+        CompletableFuture<Integer> panjang = CompletableFuture
+                .supplyAsync(() -> "halo dunia")
+                .thenApply(String::length)
+                .thenApply(n -> n * 2);
+        System.out.println("thenApply " + panjang.get());
+        CompletableFuture<Void> konsumsi = panjangan(panjang);
+        konsumsi.get();
+
+        // thenCompose: meratakan CompletableFuture<CompletableFuture<T>> (flatMap versi async)
+        CompletableFuture<String> composed = CompletableFuture
+                .supplyAsync(() -> 1L)
+                .thenCompose(id -> CompletableFuture.supplyAsync(() -> "user-" + id));
+        System.out.println("thenCompose " + composed.get());
+        CompletableFuture<CompletableFuture<String>> nested = CompletableFuture
+                .supplyAsync(() -> CompletableFuture.completedFuture("x"));
+        System.out.println("nested harus di-compose: " + nested.thenCompose(x -> x).get());
+
+        // thenCombine: dua future independen, hasil digabung
+        CompletableFuture<Integer> a = CompletableFuture.supplyAsync(() -> 10);
+        CompletableFuture<Integer> b = CompletableFuture.supplyAsync(() -> 32);
+        System.out.println("thenCombine " + a.thenCombine(b, Integer::sum).get());
+
+        // allOf / anyOf: kumpulan future
+        List<CompletableFuture<String>> banyak = List.of(
+                CompletableFuture.supplyAsync(() -> lambat("a", 30)),
+                CompletableFuture.supplyAsync(() -> lambat("b", 10)),
+                CompletableFuture.supplyAsync(() -> lambat("c", 20)));
+        CompletableFuture<Void> semua = CompletableFuture.allOf(banyak.toArray(CompletableFuture[]::new));
+        semua.get(2, TimeUnit.SECONDS);
+        System.out.println("allOf hasil " + banyak.stream().map(CompletableFuture::join).toList());
+        System.out.println("anyOf (yang tercepat) " + CompletableFuture
+                .anyOf(banyak.toArray(CompletableFuture[]::new)).get());
+
+        // Error handling: exceptionally (pulihkan), handle (selalu jalan), whenComplete (efek samping)
+        CompletableFuture<String> rusak = CompletableFuture.supplyAsync(LangFuture::gagalString);
+        System.out.println("exceptionally " + rusak.exceptionally(e -> "pulih dari " + e.getCause().getMessage()).get());
+        CompletableFuture<String> ditangani = CompletableFuture.supplyAsync(() -> 1)
+                .thenApply(n -> { throw new IllegalStateException("boom"); })
+                .handle((nilai, err) -> err != null ? "err: " + err.getMessage() : "ok " + nilai);
+        System.out.println("handle " + ditangani.get());
+        // whenComplete mengembalikan nilai aslinya; thenRun untuk lanjutan tanpa nilai
+        CompletableFuture<String> lengkap = CompletableFuture.supplyAsync(() -> "selesai")
+                .whenComplete((v, e) -> System.out.println("whenComplete nilai=" + v + " error=" + e));
+        System.out.println("whenComplete return " + lengkap.get() + " lalu thenRun " + lengkap.thenRun(() -> {}).get());
+
+        // get() melempar ExecutionException (dibungkus), join() melempar CompletionException
+        CompletableFuture<Integer> gagal = CompletableFuture.supplyAsync(() -> { gagal(); return 1; });
+        try {
+            gagal.join();
+        } catch (CompletionException e) {
+            System.out.println("join -> CompletionException dibungkus, cause=" + e.getCause().getClass().getSimpleName());
+        }
+        try {
+            gagal.get();
+        } catch (ExecutionException e) {
+            System.out.println("get -> ExecutionException dibungkus");
+        }
+
+        // Timeout (Java 19+): orTimeout dan completeOnTimeout
+        CompletableFuture<String> lambatSekali = CompletableFuture.supplyAsync(() -> lambat("telat", 2_000))
+                .orTimeout(100, TimeUnit.MILLISECONDS);
+        try {
+            lambatSekali.get();
+        } catch (ExecutionException e) {
+            System.out.println("orTimeout -> " + e.getCause().getClass().getSimpleName());
+        }
+        System.out.println("completeOnTimeout " + CompletableFuture
+                .supplyAsync(() -> lambat("telat", 2_000))
+                .completeOnTimeout("nilai-default", 100, TimeUnit.MILLISECONDS).get());
+
+        // Future manual: complete(), failedFuture, completedFuture
+        CompletableFuture<String> manual = new CompletableFuture<>();
+        manual.complete("dipenuhi manual");
+        System.out.println(manual.get() + " / failedFuture " + CompletableFuture.failedFuture(new RuntimeException("x"))
+                .thenApply(v -> "tak jalan").exceptionally(e -> "ditangkap").get());
+
+        // Executor sendiri: hindari commonPool untuk kerja blocking
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            System.out.println("executor khusus " + CompletableFuture
+                    .supplyAsync(() -> Thread.currentThread().getName(), pool).get());
+        }
+    }
+
+    static CompletableFuture<Void> panjangan(CompletableFuture<Integer> f) {
+        return f.thenAccept(n -> System.out.println("thenAccept " + n));
+    }
+
+    static String gagalString() { throw new IllegalStateException("gagal di supplyAsync"); }
+}
+```
+
+---
+
+## `java:thread-collections`
+
+> ConcurrentHashMap, BlockingQueue produsen-konsumen, CopyOnWriteArrayList, AtomicReference.
+
+```java
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+class LangThreadCollections {
+    public static void main(String[] args) throws Exception {
+        // HashMap tidak aman untuk tulis bersamaan; ConcurrentHashMap aman tanpa lock global
+        ConcurrentHashMap<String, Integer> hitung = new ConcurrentHashMap<>();
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        CountDownLatch latch = new CountDownLatch(4);
+        for (int t = 0; t < 4; t++) {
+            pool.submit(() -> {
+                for (int i = 0; i < 1_000; i++) hitung.merge("k", 1, Integer::sum);
+                latch.countDown();
+            });
+        }
+        latch.await(5, TimeUnit.SECONDS);
+        System.out.println("merge atomik = " + hitung.get("k"));
+
+        // computeIfAbsent di ConcurrentHashMap atomik per key (berbeda dengan HashMap)
+        hitung.computeIfAbsent("daftar", k -> 0);
+        hitung.computeIfPresent("daftar", (k, v) -> v + 7);
+        System.out.println("computeIfAbsent/Present " + hitung);
+        System.out.println("reduceValues parallel " + hitung.reduceValues(1, Integer::sum));
+        System.out.println("searchKeys " + hitung.searchKeys(1, k -> k.startsWith("d") ? k : null));
+
+        // ConcurrentHashMap tidak mengizinkan null (key maupun value)
+        try {
+            hitung.put("nul", null);
+        } catch (NullPointerException e) {
+            System.out.println("ConcurrentHashMap menolak null -> NPE");
+        }
+
+        // BlockingQueue: produsen-konsumen tanpa wait/notify manual
+        BlockingQueue<String> antrean = new ArrayBlockingQueue<>(3);
+        AtomicReference<String> hasilKonsumen = new AtomicReference<>();
+        Thread produsen = new Thread(() -> {
+            for (int i = 1; i <= 5; i++) {
+                try {
+                    antrean.put("item-" + i);       // put memblokir kalau penuh
+                    System.out.println("  produksi item-" + i + " (sisa slot " + antrean.remainingCapacity() + ")");
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        });
+        Thread konsumen = new Thread(() -> {
+            for (int i = 1; i <= 5; i++) {
+                try {
+                    String item = antrean.poll(1, TimeUnit.SECONDS);   // poll dengan timeout
+                    if (item != null) hasilKonsumen.set(item);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        });
+        produsen.start();
+        konsumen.start();
+        produsen.join();
+        konsumen.join();
+        System.out.println("konsumen terakhir " + hasilKonsumen.get() + " antrean kosong " + antrean.isEmpty());
+
+        // offer tanpa blokir mengembalikan false kalau penuh
+        BlockingQueue<Integer> kecil = new ArrayBlockingQueue<>(2);
+        System.out.println("offer " + kecil.offer(1) + " " + kecil.offer(2) + " " + kecil.offer(3)
+                + " -> false karena penuh");
+        System.out.println("drainTo " + java.util.List.of(kecil.toArray()));
+
+        // CopyOnWriteArrayList: baca sangat sering, tulis jarang; aman diiterasi sambil diubah
+        CopyOnWriteArrayList<String> cow = new CopyOnWriteArrayList<>(java.util.List.of("a", "b"));
+        for (String s : cow) cow.add(s.toUpperCase());   // tidak ada ConcurrentModificationException
+        System.out.println("CopyOnWriteArrayList " + cow);
+        System.out.println("addIfAbsent " + cow.addIfAbsent("a") + " -> false");
+
+        // AtomicReference: objek mutable diganti atomik, cocok untuk cache/holder
+        AtomicReference<String> ref = new AtomicReference<>("awal");
+        System.out.println("compareAndSet " + ref.compareAndSet("awal", "baru") + " -> " + ref.get());
+        ref.updateAndGet(v -> v + "!");
+        System.out.println("updateAndGet " + ref.get());
+
+        // Snapshot konsisten: iterasi weak-consistency, tidak ada lock
+        System.out.println("catatan: Collections.synchronizedMap mengunci seluruh map, "
+                + "ConcurrentHashMap hanya per bin");
+        pool.shutdownNow();
+    }
+}
+```
+
+---
+
+## `java:net-httpclient`
+
+> java.net.http HttpClient GET/POST, timeout, header, status, JSON body, server lokal.
+
+```java
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+
+class LangHttpClient {
+    public static void main(String[] args) throws Exception {
+        // Server lokal di port acak: contoh jalan tanpa internet
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/halo", ex -> {
+            byte[] isi = ("{\"pesan\":\"halo\",\"method\":\"" + ex.getRequestMethod() + "\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+            ex.sendResponseHeaders(200, isi.length);
+            try (OutputStream os = ex.getResponseBody()) { os.write(isi); }
+        });
+        server.createContext("/echo", ex -> {
+            byte[] masuk = ex.getRequestBody().readAllBytes();
+            String auth = ex.getRequestHeaders().getFirst("Authorization");
+            byte[] isi = ("terima=" + new String(masuk, StandardCharsets.UTF_8)
+                    + ";auth=" + (auth == null ? "-" : auth)).getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(201, isi.length);
+            try (OutputStream os = ex.getResponseBody()) { os.write(isi); }
+        });
+        server.createContext("/error", ex -> {
+            byte[] isi = "tidak ditemukan".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(404, isi.length);
+            try (OutputStream os = ex.getResponseBody()) { os.write(isi); }
+        });
+        server.start();
+        int port = server.getAddress().getPort();
+        URI base = URI.create("http://127.0.0.1:" + port);
+        System.out.println("server lokal " + base);
+
+        // HttpClient: dibuat sekali, aman dipakai bersama, punya connection pool
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(2))
+                .version(HttpClient.Version.HTTP_1_1)
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+        System.out.println("client versi " + client.version() + " follow " + client.followRedirects());
+
+        // GET
+        HttpRequest get = HttpRequest.newBuilder(base.resolve("/halo"))
+                .header("Accept", "application/json")
+                .timeout(Duration.ofSeconds(5))
+                .GET()
+                .build();
+        HttpResponse<String> res = client.send(get, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        System.out.println("status " + res.statusCode() + " body " + res.body());
+        System.out.println("header content-type " + res.headers().firstValue("content-type").orElse("-"));
+        System.out.println("uri akhir " + res.uri() + " versi " + res.version());
+
+        // POST dengan body String dan header auth
+        HttpRequest post = HttpRequest.newBuilder(base.resolve("/echo"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer rahasia")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"nama\":\"Budi\"}", StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> resPost = client.send(post, HttpResponse.BodyHandlers.ofString());
+        System.out.println("POST " + resPost.statusCode() + " " + resPost.body());
+
+        // Status non-2xx tidak melempar exception: periksa statusCode sendiri
+        HttpResponse<String> err = client.send(
+                HttpRequest.newBuilder(base.resolve("/error")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        System.out.println("404 bukan exception: status " + err.statusCode() + " body " + err.body());
+
+        // GET asinkron dengan sendAsync
+        var future = client.sendAsync(get, HttpResponse.BodyHandlers.ofString());
+        System.out.println("sendAsync " + future.get().statusCode());
+
+        // Timeout dan koneksi gagal -> IOException (checked)
+        try {
+            client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:1/x"))
+                    .timeout(Duration.ofMillis(300)).build(), HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            System.out.println("koneksi gagal -> " + e.getClass().getSimpleName());
+        }
+        try {
+            client.send(HttpRequest.newBuilder(base.resolve("/halo"))
+                    .timeout(Duration.ofMillis(1)).build(), HttpResponse.BodyHandlers.ofString());
+        } catch (java.net.http.HttpTimeoutException e) {
+            System.out.println("HttpTimeoutException");
+        }
+
+        // Query string harus di-encode sendiri
+        String q = "cari?nama=Budi Santoso&kota=Jakarta";
+        URI encoded = base.resolve("/halo").resolve("?" + java.net.URLEncoder.encode("nama", StandardCharsets.UTF_8)
+                + "=" + java.net.URLEncoder.encode("Budi Santoso", StandardCharsets.UTF_8));
+        System.out.println("query mentah " + q + " -> encoded " + encoded.getRawQuery());
+
+        // BodyHandlers lain: ofByteArray, ofLines (stream), ofFile, discarding
+        HttpResponse<byte[]> bytes = client.send(get, HttpResponse.BodyHandlers.ofByteArray());
+        System.out.println("ofByteArray " + bytes.body().length + " byte");
+        try (var lines = client.send(get, HttpResponse.BodyHandlers.ofLines()).body()) {
+            System.out.println("ofLines " + lines.findFirst().map(s -> s.substring(0, 8) + "...").orElse("-"));
+        }
+        System.out.println("discarding " + client.send(get, HttpResponse.BodyHandlers.discarding()).statusCode());
+
+        // Header request yang dilarang (Host, Content-Length) akan ditolak
+        try {
+            HttpRequest.newBuilder(base).header("Host", "lain");
+        } catch (IllegalArgumentException e) {
+            System.out.println("header terlarang -> IllegalArgumentException: " + e.getMessage());
+        }
+
+        server.stop(0);
+        System.out.println("Map header contoh " + Map.of("Accept", "application/json"));
+    }
+}
+```
+
+---
+
+## `java:net-uri-socket`
+
+> URI vs URL, InetAddress, ServerSocket/Socket loopback, timeout, resolusi nama.
+
+```java
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+class LangNet {
+    public static void main(String[] args) throws Exception {
+        // URI untuk parsing/building (tidak butuh handler), URL untuk membuka koneksi
+        URI uri = URI.create("https://user@api.contoh.id:8443/v1/items?q=kopi&limit=10#hasil");
+        System.out.println("scheme " + uri.getScheme() + " host " + uri.getHost() + " port " + uri.getPort());
+        System.out.println("path " + uri.getPath() + " query " + uri.getQuery() + " fragment " + uri.getFragment());
+        System.out.println("authority " + uri.getAuthority() + " userInfo " + uri.getUserInfo());
+        System.out.println("resolve relatif " + URI.create("https://api.contoh.id/v1/").resolve("barang/7"));
+        System.out.println("normalize " + URI.create("https://a.id/x/../y/./z?b=2&a=1").normalize());
+        URL url = uri.toURL();
+        System.out.println("URL protocol " + url.getProtocol() + " defaultPort " + url.getDefaultPort());
+
+        // InetAddress: resolusi nama (localhost selalu ada, tanpa DNS eksternal)
+        InetAddress lokal = InetAddress.getByName("127.0.0.1");
+        System.out.println("loopback " + lokal.getHostAddress() + " loopback? " + lokal.isLoopbackAddress()
+                + " localhost -> " + InetAddress.getByName("localhost").getHostAddress());
+        System.out.println("InetSocketAddress unresolved " + InetSocketAddress.createUnresolved("contoh.id", 80));
+        System.out.println("port acak " + new InetSocketAddress(0).getPort()
+                + " hostname lokal " + InetAddress.getLocalHost().getHostName());
+
+        // ServerSocket di port 0: OS memilih port bebas, tidak bentrok
+        ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        int port = server.getLocalPort();
+        System.out.println("server listen di port " + port);
+
+        Thread pelayan = new Thread(() -> {
+            try (Socket koneksi = server.accept();
+                 BufferedReader in = new BufferedReader(new InputStreamReader(koneksi.getInputStream(), StandardCharsets.UTF_8));
+                 PrintWriter out = new PrintWriter(koneksi.getOutputStream(), true, StandardCharsets.UTF_8)) {
+                String baris = in.readLine();
+                out.println("server terima: " + baris);
+                koneksi.shutdownOutput();               // beri tahu klien tidak ada data lagi
+            } catch (Exception e) {
+                System.out.println("server error: " + e.getMessage());
+            }
+        });
+        pelayan.start();
+
+        // Socket klien dengan timeout supaya tidak menggantung
+        try (Socket klien = new Socket()) {
+            klien.connect(new InetSocketAddress("127.0.0.1", port), 1_000);
+            klien.setSoTimeout(1_000);                  // batas waktu read
+            System.out.println("klien connect ke " + klien.getRemoteSocketAddress());
+            PrintWriter out = new PrintWriter(klien.getOutputStream(), true, StandardCharsets.UTF_8);
+            out.println("ping dari klien");
+            BufferedReader in = new BufferedReader(new InputStreamReader(klien.getInputStream(), StandardCharsets.UTF_8));
+            System.out.println("balasan: " + in.readLine());
+        }
+        pelayan.join();
+        server.close();
+        System.out.println("server ditutup " + server.isClosed());
+
+        // Port tertutup -> ConnectException, bukan menggantung
+        try (Socket gagal = new Socket()) {
+            gagal.connect(new InetSocketAddress("127.0.0.1", 1), 300);
+        } catch (java.net.ConnectException e) {
+            System.out.println("ConnectException: " + e.getMessage());
+        }
+
+        // URI dengan karakter ilegal / encoding
+        try {
+            URI.create("http://contoh.id/spasi di sini");
+        } catch (IllegalArgumentException e) {
+            System.out.println("URI.create spasi -> IllegalArgumentException");
+        }
+        System.out.println("encode " + URI.create("http://contoh.id/" + java.net.URLEncoder.encode("a b", StandardCharsets.UTF_8)));
+
+        // Catatan: untuk HTTP sehari-hari pakai java.net.http.HttpClient (java:net-httpclient),
+        // bukan HttpURLConnection yang legacy. UDP pakai DatagramSocket.
+    }
+}
+```
+
+---
+
+## `java:security-hash`
+
+> MessageDigest SHA-256, perbandingan constant-time, HMAC, hex, checksum untuk password.
+
+```java
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+class LangHash {
+    static String hex(byte[] b) { return HexFormat.of().formatHex(b); }
+
+    public static void main(String[] args) throws Exception {
+        // Hash = satu arah, panjang tetap. BUKAN enkripsi: tidak bisa dibalik.
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] hash = md.digest("halo".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        System.out.println("SHA-256 hex " + hex(hash) + " (" + hash.length + " byte)");
+        System.out.println("base64 " + Base64.getEncoder().encodeToString(hash));
+
+        // Instans MessageDigest tidak thread-safe: jangan dibagi antar thread
+        MessageDigest md2 = MessageDigest.getInstance("SHA-256");
+        System.out.println("sama? " + Arrays.equals(
+                new MessageDigestImpl().sha256("halo"), hash));
+
+        // digest() mereset state, jadi bisa dipakai ulang
+        md.reset();
+        md.update("ha".getBytes());
+        md.update("lo".getBytes());
+        System.out.println("update bertahap sama? " + Arrays.equals(md.digest(), hash));
+
+        // Bandingkan hash dengan MessageDigest.isEqual: constant-time, hindari timing attack
+        System.out.println("isEqual " + MessageDigest.isEqual(hash, hash)
+                + " beda panjang " + MessageDigest.isEqual(hash, new byte[]{1}));
+        System.out.println("JANGAN pakai Arrays.equals untuk membandingkan secret/ MAC");
+
+        // MD5 dan SHA-1 masih ada, tapi rusak untuk keamanan
+        System.out.println("MD5 (jangan untuk keamanan) " + hex(MessageDigest.getInstance("MD5").digest("halo".getBytes())));
+        try {
+            MessageDigest.getInstance("MD9");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            System.out.println("algoritma tidak ada -> NoSuchAlgorithmException");
+        }
+
+        // HMAC: hash dengan kunci rahasia, untuk menandatangani pesan (webhook, JWT HS256)
+        byte[] kunci = "kunci-rahasia-server".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(kunci, "HmacSHA256"));
+        byte[] tanda = mac.doFinal("{\"id\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        System.out.println("HMAC-SHA256 " + hex(tanda));
+        Mac verif = Mac.getInstance("HmacSHA256");
+        verif.init(new SecretKeySpec(kunci, "HmacSHA256"));
+        System.out.println("verifikasi " + MessageDigest.isEqual(tanda,
+                verif.doFinal("{\"id\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                + " / pesan diubah " + MessageDigest.isEqual(tanda,
+                verif.doFinal("{\"id\":2}".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        // Problem: hash cepat seperti SHA-256 mudah di-brute-force untuk password.
+        // Gunakan PBKDF2/bcrypt/Argon2 (lihat java:security-crypto).
+        SecureRandom rnd = new SecureRandom();
+        byte[] salt = new byte[16];
+        rnd.nextBytes(salt);
+        System.out.println("salt acak " + hex(salt) + " harus unik per user");
+
+        // Checksum cepat untuk integritas data (bukan keamanan)
+        var crc = new java.util.zip.CRC32();
+        crc.update("data".getBytes());
+        System.out.println("CRC32 " + Long.toHexString(crc.getValue()));
+        System.out.println("SHA-256 selalu 32 byte; SHA-512 64 byte; SHA3-256 tersedia sejak Java 9");
+
+        // message digest untuk file besar: update per blok, jangan readAllBytes
+        MessageDigest fileMd = MessageDigest.getInstance("SHA-256");
+        fileMd.update("blok1".getBytes());
+        fileMd.update("blok2".getBytes());
+        System.out.println("hash dua blok " + hex(fileMd.digest()).substring(0, 16) + "...");
+    }
+
+    static final class MessageDigestImpl {
+        byte[] sha256(String s) throws Exception {
+            return MessageDigest.getInstance("SHA-256").digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+}
+```
+
+---
+
+## `java:security-crypto`
+
+> AES-GCM (nonce + tag), PBKDF2 untuk password, SecureRandom, kunci dari KeyGenerator.
+
+```java
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.security.spec.KeySpec;
+import java.util.Base64;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.spec.SecretKeySpec;
+
+class LangCrypto {
+    static final SecureRandom RND = new SecureRandom();
+    static final Base64.Encoder B64 = Base64.getEncoder();
+
+    static SecretKey kunciAes() throws Exception {
+        KeyGenerator kg = KeyGenerator.getInstance("AES");
+        kg.init(256, RND);                 // 128/192/256
+        return kg.generateKey();
+    }
+
+    static String enkripsi(SecretKey kunci, String teks) throws Exception {
+        byte[] nonce = new byte[12];       // GCM: 12 byte nonce, WAJIB unik per pesan
+        RND.nextBytes(nonce);
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE, kunci, new GCMParameterSpec(128, nonce)); // tag 128 bit
+        byte[] ct = c.doFinal(teks.getBytes(StandardCharsets.UTF_8));
+        byte[] gabung = new byte[nonce.length + ct.length];
+        System.arraycopy(nonce, 0, gabung, 0, nonce.length);
+        System.arraycopy(ct, 0, gabung, nonce.length, ct.length);
+        return B64.encodeToString(gabung);
+    }
+
+    static String dekripsi(SecretKey kunci, String b64) throws Exception {
+        byte[] gabung = Base64.getDecoder().decode(b64);
+        byte[] nonce = new byte[12];
+        System.arraycopy(gabung, 0, nonce, 0, nonce.length);
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.DECRYPT_MODE, kunci, new GCMParameterSpec(128, nonce));
+        byte[] pt = c.doFinal(gabung, nonce.length, gabung.length - nonce.length);
+        return new String(pt, StandardCharsets.UTF_8);
+    }
+
+    public static void main(String[] args) throws Exception {
+        // 1. Enkripsi simetris modern: AES-GCM = enkripsi + autentikasi
+        SecretKey kunci = kunciAes();
+        String pesan = "nomor kartu 4111-1111-1111-1111";
+        String ct = enkripsi(kunci, pesan);
+        System.out.println("AES-256-GCM " + ct.length() + " char base64");
+        System.out.println("dekripsi kembali: " + dekripsi(kunci, ct));
+        System.out.println("kunci raw base64 " + B64.encodeToString(kunci.getEncoded()).length() + " char");
+        System.out.println("dua enkripsi pesan sama menghasilkan ciphertext beda (nonce acak): "
+                + !enkripsi(kunci, pesan).equals(enkripsi(kunci, pesan)));
+
+        // 2. Mengubah ciphertext -> AuthenticationTagException, bukan plaintext rusak
+        byte[] rusak = Base64.getDecoder().decode(ct);
+        rusak[rusak.length - 1] ^= 0x01;
+        try {
+            dekripsi(kunci, B64.encodeToString(rusak));
+        } catch (javax.crypto.AEADBadTagException e) {
+            System.out.println("ciphertext dimodifikasi -> AEADBadTagException");
+        }
+        // Nonce tidak boleh dipakai ulang dengan kunci sama: pakai RND per pesan
+        // Data tambahan (AAD) bisa diikat ke ciphertext: c.updateAAD(b"...".getBytes())
+
+        // 3. Kunci dari password: PBKDF2, atau Argon2id lewat library
+        char[] sandi = "sandiRahasia123".toCharArray();
+        byte[] salt = new byte[16];
+        RND.nextBytes(salt);
+        long t0 = System.nanoTime();
+        KeySpec spec = new PBEKeySpec(sandi, salt, 210_000, 256);   // iterasi tinggi = lambat (bagus)
+        SecretKeyFactory f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+        byte[] hasil = f.generateSecret(spec).getEncoded();
+        System.out.println("PBKDF2 210k iterasi " + (System.nanoTime() - t0) / 1_000_000 + "ms, "
+                + Base64.getEncoder().encodeToString(hasil).substring(0, 12) + "...");
+        KeySpec sama = new PBEKeySpec(sandi, salt, 210_000, 256);
+        System.out.println("deterministik dengan salt sama: "
+                + java.util.Arrays.equals(hasil, f.generateSecret(sama).getEncoded()));
+        KeySpec bedaSalt = new PBEKeySpec(sandi, "salt-lain".getBytes(), 210_000, 256);
+        System.out.println("salt beda hasil beda: "
+                + !java.util.Arrays.equals(hasil, f.generateSecret(bedaSalt).getEncoded()));
+
+        // 4. Kunci dari byte (misal dari config/secret manager), validasi panjangnya
+        byte[] mentah = new byte[32];
+        RND.nextBytes(mentah);
+        SecretKey dariByte = new SecretKeySpec(mentah, "AES");
+        System.out.println("SecretKeySpec 256-bit " + dariByte.getAlgorithm()
+                + " -> " + dekripsi(dariByte, enkripsi(dariByte, "ok")));
+
+        // 5. SecureRandom: satu-satunya sumber acak yang aman untuk token
+        byte[] token = new byte[32];
+        RND.nextBytes(token);
+        System.out.println("token sesi " + Base64.getUrlEncoder().withoutPadding().encodeToString(token));
+        System.out.println("SecureRandom.getAlgorithm " + RND.getAlgorithm()
+                + " / java.util.Random TIDAK aman untuk kriptografi");
+
+        // 6. Algoritma lemah yang sering muncul di kode lama
+        System.out.println("DES/ECB/MD5/sha1Password: jangan dipakai lagi");
+        System.out.println("Cipher.getInstance(\"AES\") default-nya AES/ECB/PKCS5Padding -> selalu tulis mode eksplisit");
+        try {
+            Cipher.getInstance("AES/KTP/NoPadding");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            System.out.println("mode tidak ada -> NoSuchAlgorithmException");
+        }
+    }
+}
+```
+
+---
+
+## `java:util-random`
+
+> Random vs ThreadLocalRandom vs SplittableRandom vs SecureRandom, seed, shuffle, weights.
+
+```java
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+import java.util.SplittableRandom;
+import java.util.concurrent.ThreadLocalRandom;
+
+class LangRandom {
+    public static void main(String[] args) {
+        // Random: seed tetap -> urutan deterministik (bagus untuk test)
+        Random r1 = new Random(42);
+        Random r2 = new Random(42);
+        System.out.println("seed sama -> sama: " + (r1.nextInt() == r2.nextInt()));
+        Random r = new Random(7);
+        System.out.println("nextInt() " + r.nextInt() + " nextInt(10) " + r.nextInt(10)
+                + " nextLong " + r.nextLong() + " nextDouble " + r.nextDouble()
+                + " nextBoolean " + r.nextBoolean());
+        System.out.println("nextInt(bound) selalu 0..bound-1, aman untuk bound > 0");
+        try {
+            r.nextInt(0);
+        } catch (IllegalArgumentException e) {
+            System.out.println("nextInt(0) -> IllegalArgumentException");
+        }
+
+        // nextInt(end - start) + start untuk rentang, jangan pakai % (bias distribusi)
+        int start = 5, end = 10;
+        System.out.println("rentang " + (start + r.nextInt(end - start)));
+
+        // ThreadLocalRandom: lebih cepat di dalam thread, jangan disimpan di field bersama
+        int acak = ThreadLocalRandom.current().nextInt(1, 7);      // dadu 1..6
+        System.out.println("ThreadLocalRandom dadu " + acak
+                + " nextDouble(0,1) " + ThreadLocalRandom.current().nextDouble(0, 1));
+
+        // SplittableRandom: untuk stream paralel dan fork/join, tidak thread-safe tapi bisa di-split
+        SplittableRandom sr = new SplittableRandom(1);
+        System.out.println("SplittableRandom " + sr.nextInt(100) + " split " + sr.split().nextInt(100));
+        System.out.println("stream acak " + new Random(3).ints(5, 0, 50).boxed().toList());
+
+        // SecureRandom: lambat, tapi tidak bisa diprediksi
+        SecureRandom aman = new SecureRandom();
+        byte[] token = new byte[8];
+        aman.nextBytes(token);
+        System.out.println("SecureRandom token " + java.util.HexFormat.of().formatHex(token)
+                + " (hanya untuk token/kunci)");
+
+        // shuffle dan pick
+        List<String> kartu = new ArrayList<>(List.of("A", "B", "C", "D", "E"));
+        Collections.shuffle(kartu, new Random(11));
+        System.out.println("shuffle " + kartu);
+        System.out.println("pick " + kartu.get(new Random(11).nextInt(kartu.size())));
+
+        // Distribusi merata: uji kasar 100.000 lemparan
+        Random uji = new Random(9);
+        int[] freq = new int[6];
+        for (int i = 0; i < 100_000; i++) freq[uji.nextInt(6)]++;
+        StringBuilder sb = new StringBuilder("frekuensi dadu: ");
+        for (int f : freq) sb.append(f).append(' ');
+        System.out.println(sb);
+
+        // Weighted random: probabilitas tidak seragam
+        String[] hadiah = {"umum", "umum", "umum", "langka"};
+        System.out.println("weighted pick " + hadiah[new Random(5).nextInt(hadiah.length)]);
+
+        // Gaussian dan exponensial
+        System.out.println("gaussian " + Math.round(new Random(2).nextGaussian() * 100) / 100.0);
+        System.out.println("catatan: Random bukan kriptografis; pakai SecureRandom untuk token, salt, nonce");
+    }
+}
+```
+
+---
+
+## `java:util-arrays`
+
+> Array 1D/2D, Arrays sort/fill/copyOf/equals/deepEquals/stream, varargs, length vs size.
+
+```java
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+
+class LangArrays {
+    static int jumlah(int... angka) {          // varargs = array di belakang layar
+        int total = 0;
+        for (int a : angka) total += a;
+        return total;
+    }
+
+    public static void main(String[] args) {
+        // Deklarasi dan inisialisasi
+        int[] a = new int[3];                  // default 0
+        int[] b = {3, 1, 2};
+        int[] c = new int[]{4, 5};
+        String[] s = new String[2];            // default null
+        System.out.println("default " + Arrays.toString(a) + " null " + s[0]
+                + " length " + b.length + " (propertti, bukan length())");
+
+        // Akses keluar batas -> ArrayIndexOutOfBoundsException (unchecked)
+        try {
+            System.out.println(b[10]);
+        } catch (ArrayIndexOutOfBoundsException e) {
+            System.out.println("index salah -> " + e.getMessage());
+        }
+        // null array -> NullPointerException
+        int[] nol = null;
+        try {
+            System.out.println(nol.length);
+        } catch (NullPointerException e) {
+            System.out.println("array null -> NPE");
+        }
+
+        // Sort: primitif pakai dual-pivot quicksort (tidak stabil tapi cepat),
+        // objek pakai merge sort (stabil), bisa diberi Comparator
+        int[] urut = {5, 2, 9, 1};
+        Arrays.sort(urut);
+        System.out.println("sort primitif " + Arrays.toString(urut));
+        Integer[] objek = {3, 1, 2};
+        Arrays.sort(objek, Comparator.reverseOrder());
+        System.out.println("sort objek + comparator " + Arrays.toString(objek));
+        String[] nama = {"Budi", "ani", "Cici"};
+        Arrays.sort(nama, String.CASE_INSENSITIVE_ORDER);
+        System.out.println("sort case-insensitive " + Arrays.toString(nama));
+
+        // Isi, salin, potong
+        int[] isi = new int[4];
+        Arrays.fill(isi, 7);
+        Arrays.fill(isi, 1, 3, 9);             // setengah terbuka [1,3)
+        System.out.println("fill " + Arrays.toString(isi));
+        int[] salin = Arrays.copyOf(b, 5);     // padding 0
+        System.out.println("copyOf " + Arrays.toString(salin));
+        System.out.println("copyOfRange " + Arrays.toString(Arrays.copyOfRange(b, 1, 3)));
+        int[] klon = b.clone();                // shallow, tapi untuk primitif = salin nilai
+        klon[0] = 99;
+        System.out.println("clone independen " + b[0] + " vs " + klon[0]);
+
+        // Cari
+        int[] cari = {1, 2, 3, 4, 5};
+        System.out.println("binarySearch 4 " + Arrays.binarySearch(cari, 4)
+                + " (harus terurut dulu)");
+        System.out.println("binarySearch 3 tidak ada -> " + Arrays.binarySearch(cari, 3 - 1 + 2));
+
+        // Bandingkan isi, bukan referensi
+        int[] x = {1, 2}, y = {1, 2};
+        System.out.println("== " + (x == y) + " Arrays.equals " + Arrays.equals(x, y)
+                + " hashCode " + (Arrays.hashCode(x) == Arrays.hashCode(y)));
+        int[][] m1 = {{1, 2}, {3, 4}};
+        int[][] m2 = {{1, 2}, {3, 4}};
+        System.out.println("equals 2D salah " + Arrays.equals(m1, m2)
+                + " deepEquals benar " + Arrays.deepEquals(m1, m2)
+                + " deepToString " + Arrays.deepToString(m1));
+
+        // Iterasi 2D: array of array, tiap baris bisa beda panjang (jagged)
+        int[][] jagged = new int[3][];
+        for (int i = 0; i < jagged.length; i++) jagged[i] = new int[i + 1];
+        System.out.println("jagged " + Arrays.deepToString(jagged));
+        int total = 0;
+        for (int[] baris : jagged) for (int v : baris) total += v;
+        System.out.println("total " + total + " jumlah baris " + jagged.length + " kolom baris 0 " + jagged[0].length);
+
+        // Array -> List -> array
+        List<String> list = Arrays.asList("a", "b");     // fixed-size, backed by array
+        String[] balik = list.toArray(String[]::new);
+        System.out.println("asList " + list + " toArray " + Arrays.toString(balik));
+        System.out.println("List.of toArray " + List.of(1, 2, 3).toArray(Integer[]::new).length);
+
+        // Stream dari array, dan varargs
+        System.out.println("stream sum " + Arrays.stream(b).sum()
+                + " mapToObj " + Arrays.stream(b).mapToObj(i -> i).toList());
+        System.out.println("varargs " + jumlah(1, 2, 3) + " / dari array " + jumlah(b));
+        System.out.println("Arrays.setAll " + Arrays.toString(ambilKuadrat(4)));
+    }
+
+    static int[] ambilKuadrat(int n) {
+        int[] arr = new int[n];
+        Arrays.setAll(arr, i -> i * i);
+        return arr;
+    }
+}
+```
+
+---
+
+## `java:util-uuid-base64`
+
+> UUID random/name-based, Base64 tiga varian, HexFormat, BitSet, Objects helper.
+
+```java
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.BitSet;
+import java.util.HexFormat;
+import java.util.Objects;
+import java.util.UUID;
+
+class LangUuidBase64 {
+    static void println(Object o) { System.out.println(o); }
+
+    public static void main(String[] args) {
+        // UUID v4: acak (SecureRandom), tidak berurutan -> buruk untuk primary key terindeks
+        UUID v4 = UUID.randomUUID();
+        println("v4 " + v4 + " version " + v4.version() + " variant " + v4.variant());
+        println("byte " + HexFormat.of().formatHex(uuidToBytes(v4)) + " (16 byte)");
+
+        // UUID v3/v5: deterministik dari namespace + nama (hash MD5/SHA-1)
+        UUID v5 = UUID.nameUUIDFromBytes("user:42".getBytes(StandardCharsets.UTF_8));
+        println("v5/name-based " + v5 + " stabil? "
+                + v5.equals(UUID.nameUUIDFromBytes("user:42".getBytes(StandardCharsets.UTF_8))));
+        println("dari string " + UUID.fromString(v4.toString()).equals(v4)
+                + " msb/lsb " + Long.toHexString(v4.getMostSignificantBits()));
+
+        // Base64: tiga varian, tanpa padding untuk URL/query
+        String teks = "halo dunia";
+        String b64 = Base64.getEncoder().encodeToString(teks.getBytes(StandardCharsets.UTF_8));
+        String url = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[]{1, (byte) 0xFE, (byte) 0xFF});
+        String mime = Base64.getMimeEncoder().encodeToString("a".repeat(100).getBytes());
+        println("standar " + b64);
+        println("url-safe tanpa padding " + url);
+        println("mime (baris 76 char) panjang " + mime.length());
+        println("decode standar " + new String(Base64.getDecoder().decode(b64), StandardCharsets.UTF_8));
+        // Standar dan URL-safe beda alfabet: -/_ vs +/, jadi tidak boleh tertukar
+        println("decode URL-safe " + HexFormat.of().formatHex(Base64.getUrlDecoder().decode(url)));
+        try {
+            Base64.getDecoder().decode("!!!!");
+        } catch (IllegalArgumentException e) {
+            println("karakter ilegal -> IllegalArgumentException");
+        }
+
+        // HexFormat (Java 17+)
+        byte[] bin = {(byte) 0xDE, (byte) 0xAD, (byte) 0xBE, (byte) 0xEF};
+        println("hex " + HexFormat.of().formatHex(bin));
+        println("hex upper dengan delimiter " + HexFormat.ofDelimiter(":").withUpperCase().formatHex(bin));
+        println("parse hex " + HexFormat.of().formatHex(HexFormat.of().parseHex("deadbeef")));
+
+        // BitSet: himpunan bit ringkas, dipakai untuk flag/keanggotaan
+        BitSet bs = new BitSet(64);
+        bs.set(2);
+        bs.set(10);
+        bs.set(2, 5);                         // rentang
+        println("BitSet " + bs + " cardinality " + bs.cardinality()
+                + " get(3) " + bs.get(3) + " nextSetBit(6) " + bs.nextSetBit(6));
+        BitSet lain = new BitSet();
+        lain.set(4);
+        lain.set(100);
+        BitSet and = (BitSet) lain.clone();
+        and.and(bs);
+        println("and " + and + " or cardinality " + luar(lain, bs).cardinality());
+
+        // Objects helper: null-safe
+        println("Objects.toString(" + Objects.toString(null, "-") + ") equals "
+                + Objects.equals(null, null) + " hash " + Objects.hash(1, "a"));
+        try {
+            Objects.requireNonNull(null, "wajib ada");
+        } catch (NullPointerException e) {
+            println("requireNonNull -> " + e.getMessage());
+        }
+
+        // Comparator/komparasi UUID: bisa diurutkan, format string selalu sortable secara leksikal
+        UUID a = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        println("compareTo " + a.compareTo(v4));
+    }
+
+    static BitSet luar(BitSet a, BitSet b) {
+        BitSet c = (BitSet) a.clone();
+        c.or(b);
+        return c;
+    }
+
+    static byte[] uuidToBytes(UUID u) {
+        java.nio.ByteBuffer bb = java.nio.ByteBuffer.allocate(16);
+        bb.putLong(u.getMostSignificantBits()).putLong(u.getLeastSignificantBits());
+        return bb.array();
+    }
+}
+```
+
+---
+
+## `java:util-locale`
+
+> Locale, Currency, NumberFormat, Collator, uang + pembulatan, parse tanggal lokal.
+
+```java
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.Collator;
+import java.text.NumberFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.Currency;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+class LangLocale {
+    public static void main(String[] args) {
+        // Locale = bahasa + negara + varian. Selalu tentukan eksplisit untuk output stabil.
+        Locale id = Locale.forLanguageTag("id-ID");
+        Locale us = Locale.US;
+        Locale jp = Locale.JAPAN;
+        System.out.println("tag " + id.toLanguageTag() + " / " + us.toLanguageTag()
+                + " language " + id.getLanguage() + " country " + id.getCountry());
+        System.out.println("default JVM " + Locale.getDefault() + " tersedia? " + List.of(Locale.getAvailableLocales())
+                .contains(jp));
+        System.out.println("jumlah locale tersedia " + Locale.getAvailableLocales().length);
+
+        // Mata uang: identifier ISO 4217, jumlah desimal berbeda per mata uang
+        for (String kode : List.of("IDR", "USD", "JPY", "KWD")) {
+            Currency c = Currency.getInstance(kode);
+            System.out.println("  " + kode + " " + c.getSymbol(Locale.US) + " digit "
+                    + c.getDefaultFractionDigits());
+        }
+        System.out.println("currency dari locale " + Currency.getInstance(id).getCurrencyCode()
+                + " simbol " + Currency.getInstance(id).getSymbol());
+
+        // Format uang: IDR pakai koma desimal dan titik ribuan, USD sebaliknya
+        BigDecimal nilai = new BigDecimal("1234567.895");
+        NumberFormat fId = NumberFormat.getCurrencyInstance(id);
+        NumberFormat fUs = NumberFormat.getCurrencyInstance(us);
+        System.out.println("id-ID " + fId.format(nilai) + " | en-US " + fUs.format(nilai));
+        System.out.println("jumlah desimal IDR " + fId.getMaximumFractionDigits()
+                + " USD " + fUs.getMaximumFractionDigits());
+
+        // Pembulatan uang: HALF_UP untuk komersial, HALF_EVEN untuk akuntansi/statistik
+        BigDecimal tagihan = new BigDecimal("1250.555");
+        System.out.println("HALF_UP " + tagihan.setScale(2, RoundingMode.HALF_UP)
+                + " HALF_EVEN " + tagihan.setScale(2, RoundingMode.HALF_EVEN)
+                + " FLOOR " + tagihan.setScale(2, RoundingMode.FLOOR));
+        System.out.println("pajak 11% " + new BigDecimal("100000").multiply(new BigDecimal("0.11"))
+                .setScale(2, RoundingMode.HALF_UP));
+        // Ganti simbol/format string untuk kebutuhan tampilan
+        NumberFormat custom = NumberFormat.getCurrencyInstance(id);
+        custom.setCurrency(Currency.getInstance("USD"));
+        System.out.println("IDR format dengan USD " + custom.format(nilai));
+
+        // Persen, dan parse balik
+        NumberFormat persen = NumberFormat.getPercentInstance(id);
+        persen.setMaximumFractionDigits(1);
+        System.out.println("persen " + persen.format(0.0765));
+        try {
+            System.out.println("parse " + NumberFormat.getNumberInstance(us).parse("1,234.56"));
+        } catch (java.text.ParseException e) {
+            System.out.println("ParseException");
+        }
+
+        // Collator: urutan abjad sesuai aturan bahasa, bukan oleh Unicode code point
+        Collator indo = Collator.getInstance(id);
+        List<String> kata = new java.util.ArrayList<>(List.of("zebra", "apel", "Budi", "cokelat"));
+        kata.sort(indo);
+        System.out.println("collator id " + kata);
+        kata.sort(String::compareTo);
+        System.out.println("code point " + kata);
+
+        // Tanggal dan angka lokal
+        LocalDate d = LocalDate.of(2024, 8, 17);
+        System.out.println("tanggal id " + d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(id)));
+        System.out.println("tanggal us " + d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(us)));
+        System.out.println("tanggal custom " + d.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", id)));
+
+        // Locale juga mempengaruhi huruf besar/kecil (Turki: i -> İ)
+        System.out.println("toUpperCase default " + "i".toUpperCase() + " / TR " + "i".toUpperCase(Locale.forLanguageTag("tr"))
+                + " / ROOT " + "i".toUpperCase(Locale.ROOT));
+
+        // Jam dan zona: Locale mengatur teks, ZoneId mengatur waktu
+        System.out.println("zona tersedia " + Set.of("Asia/Jakarta", "UTC").stream()
+                .allMatch(z -> java.time.ZoneId.getAvailableZoneIds().contains(z))
+                + " sekarang di Jakarta " + java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Jakarta"))
+                        .format(DateTimeFormatter.ofPattern("HH:mm", id)));
+    }
+}
+```
+
+---
+
+## `java:util-logging`
+
+> System.Logger (JDK), level, lazy message supplier, parameterized, tanpa dependency.
+
+```java
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
+
+class LangLogging {
+    // Satu logger per kelas, namanya mengikuti kelas
+    private static final Logger LOG = System.getLogger(LangLogging.class.getName());
+
+    static void kerjaBerat(int n) {
+        LOG.log(Level.DEBUG, () -> "mulai kerja berat n=" + n);      // supplier: lambat, hanya dievaluasi bila level aktif
+        LOG.log(Level.INFO, "memproses {0} item, waktu {1} ms", n, 12); // parameterized
+        if (n < 0) LOG.log(Level.ERROR, "n negatif: {0}", n);
+        LOG.log(Level.WARNING, "contoh peringatan");
+        LOG.log(Level.TRACE, "detail trace");
+    }
+
+    public static void main(String[] args) {
+        System.out.println("logger name " + LOG.getName()
+                + " aktif INFO? " + LOG.isLoggable(Level.INFO)
+                + " aktif DEBUG? " + LOG.isLoggable(Level.DEBUG));
+
+        // Urutan level: ALL < TRACE < DEBUG < INFO < WARNING < ERROR < OFF
+        for (Level l : Level.values()) {
+            System.out.println("  level " + l + " severity " + l.getSeverity());
+        }
+
+        kerjaBerat(3);
+        kerjaBerat(-1);
+
+        // Output default ke System.err dan formatnya implementation-specific.
+        // Konfigurasi lewat file: java -Djava.util.logging.config.file=logging.properties
+        System.out.println("System.Logger menemukan provider lewat ServiceLoader "
+                + "(default: java.util.logging). Tanpa dependency eksternal.");
+
+        // Membungkus exception: selalu sertakan Throwable
+        try {
+            Integer.parseInt("x");
+        } catch (NumberFormatException e) {
+            LOG.log(Level.ERROR, "gagal parse", e);
+        }
+
+        // Jangan menelan level: atur level global di JDK logging
+        java.util.logging.Logger jul = java.util.logging.Logger.getLogger(LangLogging.class.getName());
+        jul.setLevel(java.util.logging.Level.WARNING);
+        java.util.logging.Logger.getLogger("").setLevel(java.util.logging.Level.WARNING);
+        System.out.println("JUL level " + jul.getLevel() + " (INFO tidak akan tampil lagi)");
+        LOG.log(Level.INFO, "pesan info ini tidak tampil kalau level WARNING");
+        LOG.log(Level.ERROR, "pesan ERROR tetap tampil (ERROR = SEVERE di JUL)");
+
+        // Aturan praktis
+        System.out.println("1) log terstruktur untuk produksi (JSON) via provider lain");
+        System.out.println("2) jangan log password/token/PII");
+        System.out.println("3) pakai parameterized {} / {0} supaya tidak membangun string sia-sia");
+        System.out.println("4) TRACE/DEBUG untuk diagnosis, INFO untuk kejadian bisnis, ERROR untuk aksi operator");
+    }
+}
+```
+
+---
+
+## `java:lang-generics`
+
+> Generic class/method, bounded type, wildcard PECS, erasure, generic array masalah.
+
+```java
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Function;
+
+class LangGenerics {
+    // Generic class dengan bounded type
+    static final class Tumpukan<T extends Comparable<T>> {
+        private final List<T> isi = new ArrayList<>();
+        void push(T t) { isi.add(t); }
+        T pop() { return isi.remove(isi.size() - 1); }
+        T maks() { return isi.stream().max(Comparable::compareTo).orElseThrow(); }
+        int size() { return isi.size(); }
+    }
+
+    // Generic method
+    static <T> List<T> duaKali(T nilai) {
+        return List.of(nilai, nilai);
+    }
+
+    // Wildcard: extends = baca (producer), super = tulis (consumer)
+    static double jumlahSemua(List<? extends Number> angka) {
+        double total = 0;
+        for (Number n : angka) total += n.doubleValue();
+        return total;
+    }
+
+    static void tambahAngka(List<? super Integer> target) {
+        target.add(1);          // aman menulis Integer
+        target.add(2);
+    }
+
+    // Generic + function
+    static <A, B> List<B> petakan(List<A> masuk, Function<A, B> f) {
+        List<B> keluar = new ArrayList<>(masuk.size());
+        for (A a : masuk) keluar.add(f.apply(a));
+        return keluar;
+    }
+
+    // Erasure: List<String> dan List<Integer> adalah kelas yang sama saat runtime
+    static void erasure() {
+        List<String> a = new ArrayList<>();
+        List<Integer> b = new ArrayList<>();
+        System.out.println("erasure: kelas sama? " + a.getClass().equals(b.getClass())
+                + " -> " + a.getClass().getSimpleName());
+        Throwable t = new IllegalArgumentException();
+        boolean cek = t instanceof IllegalArgumentException;
+        System.out.println("instanceof parameterized tidak diizinkan, cek raw type: " + cek);
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> T castingGeneric(Object o) {
+        return (T) o;      // unchecked: tidak ada pengecekan runtime
+    }
+
+    public static void main(String[] args) {
+        Tumpukan<Integer> stack = new Tumpukan<>();
+        stack.push(3);
+        stack.push(9);
+        System.out.println("generic class maks " + stack.maks() + " pop " + stack.pop() + " size " + stack.size());
+        Tumpukan<String> teks = new Tumpukan<>();
+        teks.push("a");
+        teks.push("c");
+        System.out.println("T extends Comparable -> " + teks.maks());
+
+        System.out.println("generic method " + duaKali("x") + " " + duaKali(7));
+        System.out.println("type inference " + petakan(List.of(1, 2, 3), n -> n * 2));
+        System.out.println("pemetaan tipe " + petakan(List.of("ab", "cde"), String::length));
+
+        // Wildcard: List<Integer> bukan subtype List<Number>
+        List<Integer> ints = List.of(1, 2, 3);
+        List<Double> dbl = List.of(1.5, 2.5);
+        System.out.println("? extends Number terima keduanya " + jumlahSemua(ints) + " " + jumlahSemua(dbl));
+        List<Object> objek = new ArrayList<>();
+        tambahAngka(objek);
+        List<Number> num = new ArrayList<>();
+        tambahAngka(num);
+        System.out.println("? super Integer bisa diisi " + objek + " / " + num);
+
+        // Tidak bisa: List<Number> n = new ArrayList<Integer>(); (invariance)
+        // Urutan PECS: Producer Extends, Consumer Super
+        System.out.println("PECS: sumber -> extends, tujuan -> super");
+
+        // Array dengan generic: array generic tidak boleh dibuat langsung
+        List<String>[] arr;                       // deklarasi boleh
+        arr = baruListArray();
+        arr[0] = List.of("a");
+        System.out.println("generic array via unchecked " + Arrays.toString(arr));
+
+        // Primitive tidak bisa jadi parameter: butuh wrapper + boxing
+        List<Integer> boxed = new ArrayList<>(List.of(1, 2, 3));
+        int sum = boxed.stream().mapToInt(Integer::intValue).sum();
+        System.out.println("boxing " + boxed + " sum " + sum);
+
+        erasure();
+        String hasilCast = LangGenerics.castingGeneric("ok");   // unchecked: tidak diverifikasi runtime
+        System.out.println("unchecked cast " + hasilCast);
+
+        // Generic dan lambdas: target typing
+        Function<String, Integer> panjang = String::length;
+        System.out.println("target typing " + panjang.apply("empat"));
+
+        // Type token: trik untuk membawa informasi generic lewat Class
+        System.out.println("Class token " + tipe(List.class));
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static List<String>[] baruListArray() {
+        return new List[3];       // unchecked: array of raw List
+    }
+
+    static <T> Class<T> tipe(Class<T> c) { return c; }
+}
+```
+

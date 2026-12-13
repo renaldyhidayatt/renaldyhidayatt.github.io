@@ -1,0 +1,1241 @@
+---
+title: "C — Stdlib Snippets"
+description: "42 runnable stdlib snippets for C11/C17 · GCC 13+, each section a complete file with the package or header it demonstrates."
+date: "2026-10-22"
+created_at: "2026-10-22"
+updated_at: "2026-10-22"
+status: "verified"
+version: "C11/C17 · GCC 13+"
+order: 15.1
+tags:
+  - c
+  - language
+  - systems
+  - stdlib
+  - snippets
+---
+
+# C — Stdlib Snippets
+
+Runnable per-header examples for the C standard library: `assert`, `ctype`, `errno`, `math`, `signal`, `stdio`, `stdlib`, `string`, `time`, and friends. Each section is a complete program with the header it demonstrates.
+
+Each section is a complete file you can compile as-is. The heading is the editor trigger prefix (searchable), the quote is the intent, and the block is the code.
+
+---
+
+## `std:assert`
+
+> assert, _Static_assert, NDEBUG; bedakan runtime check vs compile-time check.
+
+```c
+#include <assert.h>
+#include <stdio.h>
+
+int main(void) {
+    assert(2 + 2 == 4);
+    _Static_assert(sizeof(int) >= 2, "int minimal 16-bit");
+
+    printf("assert lolos\n");
+    printf("compile dengan -DNDEBUG untuk mematikan assert runtime\n");
+    return 0;
+}
+```
+
+---
+
+## `std:ctype`
+
+> isalpha/isdigit/isspace/tolower/toupper. Cast ke unsigned char dulu.
+
+```c
+#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+    const char *text = "Go 1.26!";
+    for (const char *p = text; *p != '\0'; ++p) {
+        unsigned char c = (unsigned char)*p;
+        if (isalpha(c)) {
+            printf("alpha   %c\n", c);
+        } else if (isdigit(c)) {
+            printf("digit   %c\n", c);
+        } else if (isspace(c)) {
+            printf("spasi   ' '\n");
+        } else {
+            printf("simbol  %c\n", c);
+        }
+    }
+
+    printf("toupper('a') = %c\n", toupper((unsigned char)'a'));
+    printf("tolower('Z') = %c\n", tolower((unsigned char)'Z'));
+    printf("isdigit('7') = %d\n", isdigit((unsigned char)'7') != 0);
+    return 0;
+}
+```
+
+---
+
+## `std:errno`
+
+> errno, strerror, perror, ERANGE; selalu reset errno sebelum parsing.
+
+```c
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+    char *end = NULL;
+
+    errno = 0;
+    long value = strtol("123abc", &end, 10);
+    printf("value=%ld sisa=%s errno=%d\n", value, end, errno);
+
+    errno = 0;
+    value = strtol("999999999999999999999999999", &end, 10);
+    if (errno == ERANGE) {
+        printf("ERANGE: %s\n", strerror(errno));
+    }
+
+    errno = EDOM;
+    perror("contoh perror");
+    return 0;
+}
+```
+
+---
+
+## `std:fenv`
+
+> Rounding mode dan floating-point exception flags: fegetround/fesetround/fetestexcept.
+
+```c
+#include <fenv.h>
+#include <stdio.h>
+
+int main(void) {
+    int old_round = fegetround();
+    if (old_round == -1) {
+        return 1;
+    }
+
+    if (fesetround(FE_TOWARDZERO) != 0) {
+        return 1;
+    }
+
+    volatile double one = 1.0;
+    volatile double zero = 0.0;
+    double result = one / zero;
+    (void)result;
+
+    if (fetestexcept(FE_DIVBYZERO)) {
+        printf("FE_DIVBYZERO terdeteksi\n");
+    }
+    feclearexcept(FE_DIVBYZERO);
+
+    if (!fetestexcept(FE_DIVBYZERO)) {
+        printf("flag berhasil dibersihkan\n");
+    }
+
+    fesetround(old_round);
+    printf("rounding mode dipulihkan\n");
+    return 0;
+}
+```
+
+---
+
+## `std:float`
+
+> FLT_EPSILON/DBL_EPSILON, perbandingan float dengan toleransi, nextafter.
+
+```c
+#include <float.h>
+#include <math.h>
+#include <stdio.h>
+
+static int nearly_equal(double a, double b) {
+    double scale = fmax(1.0, fmax(fabs(a), fabs(b)));
+    return fabs(a - b) <= DBL_EPSILON * scale * 8.0;
+}
+
+int main(void) {
+    printf("FLT_EPSILON = %.17g\n", (double)FLT_EPSILON);
+    printf("DBL_EPSILON = %.17g\n", DBL_EPSILON);
+
+    printf("0.1 + 0.2 == 0.3? %.17g vs %.17g\n", 0.1 + 0.2, 0.3);
+    printf("nearly_equal = %d\n", nearly_equal(0.1 + 0.2, 0.3));
+    printf("nextafter(1.0, 2.0) = %.17g\n", nextafter(1.0, 2.0));
+    return 0;
+}
+```
+
+---
+
+## `std:inttypes`
+
+> int64_t/intmax_t, PRId64/PRIu64, SCNd64, strtoimax, imaxabs.
+
+```c
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int64_t small = INT64_C(9000000000);
+    uint64_t big = UINT64_C(18446744073709551615);
+    printf("int64  = %" PRId64 "\n", small);
+    printf("uint64 = %" PRIu64 "\n", big);
+
+    char *end = NULL;
+    intmax_t parsed = strtoimax("-42", &end, 10);
+    printf("strtoimax = %" PRIdMAX ", sisa='%s'\n", parsed, end);
+    printf("imaxabs   = %" PRIdMAX "\n", imaxabs(parsed));
+
+    int64_t value = 0;
+    if (sscanf("123", "%" SCNd64, &value) == 1) {
+        printf("SCNd64    = %" PRId64 "\n", value);
+    }
+    return 0;
+}
+```
+
+---
+
+## `std:limits`
+
+> CHAR_BIT, INT_MAX, UINT_MAX, LLONG_MAX, MB_LEN_MAX; batas portabel per platform.
+
+```c
+#include <limits.h>
+#include <stdio.h>
+
+int main(void) {
+    printf("CHAR_BIT    = %d\n", CHAR_BIT);
+    printf("INT_MAX     = %d\n", INT_MAX);
+    printf("UINT_MAX    = %u\n", UINT_MAX);
+    printf("LLONG_MAX   = %lld\n", (long long)LLONG_MAX);
+    printf("MB_LEN_MAX  = %d\n", MB_LEN_MAX);
+    return 0;
+}
+```
+
+---
+
+## `std:locale`
+
+> setlocale dan localeconv: decimal point, thousands separator, mata uang.
+
+```c
+#include <locale.h>
+#include <stdio.h>
+
+int main(void) {
+    const char *loc = setlocale(LC_ALL, "C");
+    if (loc == NULL) {
+        return 1;
+    }
+
+    struct lconv *lc = localeconv();
+    printf("locale          = %s\n", loc);
+    printf("decimal_point   = \"%s\"\n", lc->decimal_point);
+    printf("thousands_sep   = \"%s\"\n", lc->thousands_sep == NULL ? "" : lc->thousands_sep);
+
+    const char *env = setlocale(LC_ALL, "");
+    if (env != NULL) {
+        printf("locale env      = %s\n", env);
+    }
+    return 0;
+}
+```
+
+---
+
+## `std:math`
+
+> sqrt/pow/fabs/ceil/floor/round/fmod; compile dengan -lm.
+
+```c
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    printf("sqrt(9)      = %.2f\n", sqrt(9.0));
+    printf("pow(2, 10)   = %.2f\n", pow(2.0, 10.0));
+    printf("fabs(-3.5)   = %.2f\n", fabs(-3.5));
+    printf("ceil(1.2)    = %.0f\n", ceil(1.2));
+    printf("floor(1.8)   = %.0f\n", floor(1.8));
+    printf("round(1.5)   = %.0f\n", round(1.5));
+    printf("fmod(10, 3)  = %.2f\n", fmod(10.0, 3.0));
+    return 0;
+}
+```
+
+---
+
+## `std:math-trig`
+
+> sin/cos/atan2 dan konversi radian-degree. M_PI bukan standar ISO C.
+
+```c
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    const double pi = acos(-1.0);
+    const double degree = 180.0 / pi;
+
+    printf("sin(pi/2)      = %.6f\n", sin(pi / 2.0));
+    printf("cos(pi)        = %.6f\n", cos(pi));
+    printf("atan2(1, 1)    = %.6f rad\n", atan2(1.0, 1.0));
+    printf("atan2(1, 1)    = %.6f derajat\n", atan2(1.0, 1.0) * degree);
+    return 0;
+}
+```
+
+---
+
+## `std:math-classify`
+
+> isnan/isinf/isfinite/signbit/fpclassify untuk validasi hasil floating-point.
+
+```c
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    const double values[] = {0.0, -0.0, 1.0, -2.5, NAN, INFINITY};
+    const int count = (int)(sizeof(values) / sizeof(values[0]));
+
+    for (int i = 0; i < count; ++i) {
+        printf("value=%g nan=%d inf=%d finite=%d sign=%d class=%d\n",
+               values[i],
+               isnan(values[i]) != 0,
+               isinf(values[i]) != 0,
+               isfinite(values[i]) != 0,
+               signbit(values[i]) != 0,
+               fpclassify(values[i]));
+    }
+    return 0;
+}
+```
+
+---
+
+## `std:setjmp`
+
+> setjmp/longjmp untuk error handling tanpa exception; variabel lokal harus volatile.
+
+```c
+#include <setjmp.h>
+#include <stdio.h>
+
+static jmp_buf jump_buffer;
+
+static void fail(void) {
+    longjmp(jump_buffer, 42);
+}
+
+int main(void) {
+    volatile int state = 1;
+    int code = setjmp(jump_buffer);
+
+    if (code == 0) {
+        state = 2;
+        fail();
+    }
+
+    printf("code=%d state=%d\n", code, state);
+    return 0;
+}
+```
+
+---
+
+## `std:signal`
+
+> signal handler, raise, sig_atomic_t. Handler hanya boleh operasi async-signal-safe.
+
+```c
+#include <signal.h>
+#include <stdio.h>
+
+static volatile sig_atomic_t hit = 0;
+
+static void on_signal(int signo) {
+    (void)signo;
+    hit = 1;
+}
+
+int main(void) {
+    if (signal(SIGINT, on_signal) == SIG_ERR) {
+        return 1;
+    }
+
+    if (raise(SIGINT) != 0) {
+        return 1;
+    }
+
+    printf("handler dipanggil=%d\n", (int)hit);
+    return 0;
+}
+```
+
+---
+
+## `std:stdalign`
+
+> alignas/alignof dan aligned_alloc; ukuran aligned_alloc harus kelipatan alignment.
+
+```c
+#include <stdalign.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+struct Point {
+    double x;
+    double y;
+};
+
+int main(void) {
+    printf("alignof(double)       = %zu\n", alignof(double));
+    printf("alignof(struct Point) = %zu\n", alignof(struct Point));
+
+    alignas(32) double buffer[8] = {0};
+    printf("buffer aligned 32     = %d\n", ((uintptr_t)buffer % 32) == 0);
+
+    void *heap = aligned_alloc(64, 128);
+    if (heap == NULL) {
+        return 1;
+    }
+    printf("aligned_alloc 64      = %d\n", ((uintptr_t)heap % 64) == 0);
+    free(heap);
+    return 0;
+}
+```
+
+---
+
+## `std:stdarg`
+
+> va_list/va_start/va_arg/va_end dan vprintf untuk variadic function.
+
+```c
+#include <stdarg.h>
+#include <stdio.h>
+
+static long sum(int count, ...) {
+    va_list args;
+    va_start(args, count);
+    long total = 0;
+    for (int i = 0; i < count; ++i) {
+        total += va_arg(args, int);
+    }
+    va_end(args);
+    return total;
+}
+
+static void log_line(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    vprintf(format, args);
+    va_end(args);
+}
+
+int main(void) {
+    printf("sum = %ld\n", sum(4, 1, 2, 3, 4));
+    log_line("log %s %d\n", "ok", 7);
+    return 0;
+}
+```
+
+---
+
+## `std:stdatomic`
+
+> atomic_int, atomic_fetch_add, compare_exchange, memory_order.
+
+```c
+#include <stdatomic.h>
+#include <stdio.h>
+
+int main(void) {
+    atomic_int counter;
+    atomic_init(&counter, 0);
+
+    int old = atomic_fetch_add_explicit(&counter, 5, memory_order_relaxed);
+    int expected = 5;
+    int desired = 9;
+    int swapped = atomic_compare_exchange_strong_explicit(
+        &counter, &expected, desired, memory_order_seq_cst, memory_order_seq_cst);
+
+    printf("old=%d swapped=%d expected=%d now=%d\n",
+           old, swapped, expected, atomic_load(&counter));
+    return 0;
+}
+```
+
+---
+
+## `std:stdbool`
+
+> bool, true, false; ukuran bool bisa 1 byte dan nilai selain 0/1 tidak valid.
+
+```c
+#include <stdbool.h>
+#include <stdio.h>
+
+int main(void) {
+    bool active = true;
+    bool empty = false;
+
+    printf("active=%d empty=%d sizeof(bool)=%zu\n",
+           active, empty, sizeof(bool));
+    return 0;
+}
+```
+
+---
+
+## `std:stddef`
+
+> size_t, ptrdiff_t, offsetof, max_align_t, NULL.
+
+```c
+#include <stddef.h>
+#include <stdio.h>
+
+struct Record {
+    int id;
+    double score;
+    char name[16];
+};
+
+int main(void) {
+    printf("sizeof(size_t) = %zu\n", sizeof(size_t));
+
+    ptrdiff_t diff = 8 - 3;
+    printf("ptrdiff_t      = %td\n", diff);
+
+    printf("offsetof(id)   = %zu\n", offsetof(struct Record, id));
+    printf("offsetof(score)= %zu\n", offsetof(struct Record, score));
+    printf("offsetof(name) = %zu\n", offsetof(struct Record, name));
+
+    printf("max_align_t    = %zu\n", _Alignof(max_align_t));
+    return 0;
+}
+```
+
+---
+
+## `std:stdint`
+
+> int8_t/uint8_t/int64_t/uint64_t, INT64_C, UINT64_MAX, intptr_t.
+
+```c
+#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    int8_t small = -128;
+    uint8_t byte = 255;
+    int64_t big = INT64_C(9223372036854775807);
+    uint64_t ubig = UINT64_MAX;
+
+    printf("int8   = %d\n", (int)small);
+    printf("uint8  = %u\n", (unsigned)byte);
+    printf("int64  = %lld\n", (long long)big);
+    printf("uint64 = %llu\n", (unsigned long long)ubig);
+
+    int value = 0;
+    intptr_t address = (intptr_t)&value;
+    printf("intptr_t nonzero = %d\n", address != 0);
+    return 0;
+}
+```
+
+---
+
+## `std:stdio-format`
+
+> printf/snprintf, width, precision, padding, %zu dan %p.
+
+```c
+#include <stdio.h>
+
+int main(void) {
+    char buffer[64];
+    int written = snprintf(buffer, sizeof(buffer), "%s-%04d-%.2f", "GO", 7, 3.14159);
+    printf("buffer=%s written=%d\n", buffer, written);
+
+    printf("|%8s|%-8s|%08d|\n", "kiri", "kanan", 42);
+    printf("size_t=%zu pointer=%p\n", sizeof(buffer), (void *)buffer);
+    return 0;
+}
+```
+
+---
+
+## `std:stdio-scanf`
+
+> sscanf untuk parsing string, cek return value, batasi lebar %s.
+
+```c
+#include <stdio.h>
+
+int main(void) {
+    char name[16];
+    int age = 0;
+    double score = 0.0;
+    int fields = sscanf("Budi 21 88.5", "%15s %d %lf", name, &age, &score);
+    printf("fields=%d name=%s age=%d score=%.1f\n", fields, name, age, score);
+
+    int a = 0;
+    int b = 0;
+    fields = sscanf("10,20", "%d,%d", &a, &b);
+    printf("fields=%d a=%d b=%d\n", fields, a, b);
+
+    // scanf("%d", &x) dari stdin bisa block; untuk aplikasi nyata baca baris
+    // dengan fgets lalu parse memakai sscanf/strtol.
+    return 0;
+}
+```
+
+---
+
+## `std:stdio-file`
+
+> fopen/tmpfile, fwrite/fread, ftell, rewind, fclose; cek return value.
+
+```c
+#include <stdio.h>
+
+struct Row {
+    int id;
+    double amount;
+};
+
+int main(void) {
+    FILE *file = tmpfile();
+    if (file == NULL) {
+        perror("tmpfile");
+        return 1;
+    }
+
+    struct Row out = {7, 123.5};
+    if (fwrite(&out, sizeof(out), 1, file) != 1) {
+        fclose(file);
+        return 1;
+    }
+
+    long position = ftell(file);
+    rewind(file);
+
+    struct Row in = {0};
+    if (fread(&in, sizeof(in), 1, file) != 1) {
+        fclose(file);
+        return 1;
+    }
+
+    printf("position=%ld id=%d amount=%.1f\n", position, in.id, in.amount);
+    fclose(file);
+    return 0;
+}
+```
+
+---
+
+## `std:stdio-lines`
+
+> fgets/fputs/fgetc/ungetc; buang newline dengan strcspn.
+
+```c
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    FILE *file = tmpfile();
+    if (file == NULL) {
+        return 1;
+    }
+
+    fputs("baris satu\nbaris dua\n", file);
+    rewind(file);
+
+    char line[64];
+    while (fgets(line, sizeof(line), file) != NULL) {
+        line[strcspn(line, "\n")] = '\0';
+        printf("line=%s\n", line);
+    }
+
+    rewind(file);
+    int first = fgetc(file);
+    if (first != EOF) {
+        ungetc(first, file);
+        printf("first=%c\n", fgetc(file));
+    }
+
+    fclose(file);
+    return 0;
+}
+```
+
+---
+
+## `std:stdio-error`
+
+> feof vs ferror, clearerr, perror; EOF bukan selalu error.
+
+```c
+#include <stdio.h>
+
+int main(void) {
+    FILE *missing = fopen("file-yang-tidak-ada-xyz.txt", "r");
+    if (missing == NULL) {
+        perror("fopen");
+    }
+
+    FILE *file = tmpfile();
+    if (file == NULL) {
+        return 1;
+    }
+
+    fputc('x', file);
+    rewind(file);
+    while (fgetc(file) != EOF) {
+        // habiskan file
+    }
+
+    printf("feof=%d ferror=%d\n", feof(file) != 0, ferror(file) != 0);
+    clearerr(file);
+    printf("setelah clear: feof=%d ferror=%d\n",
+           feof(file) != 0, ferror(file) != 0);
+
+    fclose(file);
+    return 0;
+}
+```
+
+---
+
+## `std:stdlib-alloc`
+
+> malloc/calloc/realloc/free, cek overflow, free(NULL) aman.
+
+```c
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    size_t count = 4;
+    if (count > SIZE_MAX / sizeof(int)) {
+        return 1;
+    }
+
+    int *data = malloc(count * sizeof(*data));
+    if (data == NULL) {
+        return 1;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        data[i] = (int)(i * i);
+    }
+
+    int *grown = realloc(data, 8 * sizeof(*grown));
+    if (grown == NULL) {
+        free(data);
+        return 1;
+    }
+    data = grown;
+    for (size_t i = 4; i < 8; ++i) {
+        data[i] = (int)(i * i);
+    }
+
+    printf("data[3]=%d data[7]=%d\n", data[3], data[7]);
+    free(data);
+    free(NULL);
+    printf("free(NULL) aman\n");
+    return 0;
+}
+```
+
+---
+
+## `std:stdlib-convert`
+
+> strtol/strtoul/strtod, endptr, errno; selalu cek karakter sisa.
+
+```c
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    char *end = NULL;
+
+    errno = 0;
+    long number = strtol("123abc", &end, 10);
+    printf("strtol=%ld sisa='%s' errno=%d\n", number, end, errno);
+
+    errno = 0;
+    double real = strtod("3.14xyz", &end);
+    printf("strtod=%.2f sisa='%s' errno=%d\n", real, end, errno);
+
+    errno = 0;
+    unsigned long hex = strtoul("ff", &end, 16);
+    printf("strtoul=%lu sisa='%s' errno=%d\n", hex, end, errno);
+    return 0;
+}
+```
+
+---
+
+## `std:stdlib-qsort`
+
+> qsort comparator dan bsearch; comparator harus konsisten.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+static int compare_int(const void *left, const void *right) {
+    int a = *(const int *)left;
+    int b = *(const int *)right;
+    return (a > b) - (a < b);
+}
+
+int main(void) {
+    int values[] = {5, 1, 4, 2, 3};
+    size_t count = sizeof(values) / sizeof(values[0]);
+
+    qsort(values, count, sizeof(values[0]), compare_int);
+    for (size_t i = 0; i < count; ++i) {
+        printf("%d%c", values[i], i + 1 == count ? '\n' : ' ');
+    }
+
+    int key = 4;
+    int *found = bsearch(&key, values, count, sizeof(values[0]), compare_int);
+    printf("bsearch(4)=%d\n", found == NULL ? -1 : *found);
+    return 0;
+}
+```
+
+---
+
+## `std:stdlib-exit`
+
+> atexit, exit, EXIT_SUCCESS, getenv; cleanup tetap jalan saat exit.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+static void cleanup(void) {
+    printf("atexit cleanup\n");
+}
+
+int main(void) {
+    if (atexit(cleanup) != 0) {
+        return 1;
+    }
+
+    const char *path = getenv("PATH");
+    printf("PATH ada=%d\n", path != NULL);
+    printf("sebelum exit\n");
+    exit(EXIT_SUCCESS);
+}
+```
+
+---
+
+## `std:stdlib-random`
+
+> srand/rand/RAND_MAX; deterministik per implementasi, bukan cryptographic.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    srand(42);
+    for (int i = 0; i < 3; ++i) {
+        printf("rand[%d]=%d\n", i, rand());
+    }
+    printf("RAND_MAX=%d\n", RAND_MAX);
+    printf("range 0..9 = %d\n", rand() % 10);
+    return 0;
+}
+```
+
+---
+
+## `std:string-mem`
+
+> memcpy vs memmove, memset, memcmp; memmove untuk area overlap.
+
+```c
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char source[16] = "abcdef";
+    char copy[16];
+    memcpy(copy, source, strlen(source) + 1);
+    printf("copy=%s\n", copy);
+
+    char overlap[16] = "abcdef";
+    memmove(overlap + 2, overlap, 4);
+    printf("overlap=%s\n", overlap);
+
+    char buffer[8];
+    memset(buffer, 'x', sizeof(buffer));
+    buffer[sizeof(buffer) - 1] = '\0';
+    printf("memset=%s\n", buffer);
+
+    printf("memcmp abc<abd = %d\n", memcmp("abc", "abd", 3) < 0);
+    return 0;
+}
+```
+
+---
+
+## `std:string-str`
+
+> strlen/strcpy/strncpy/strcat/strcmp; strncpy tidak selalu menambah NUL.
+
+```c
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char destination[32];
+    strcpy(destination, "Go");
+    strcat(destination, " C");
+    printf("destination=%s len=%zu\n", destination, strlen(destination));
+
+    char safe[8];
+    strncpy(safe, "1234567", sizeof(safe));
+    safe[sizeof(safe) - 1] = '\0';
+    printf("safe=%s\n", safe);
+
+    printf("strcmp abc<abd = %d\n", strcmp("abc", "abd") < 0);
+    return 0;
+}
+```
+
+---
+
+## `std:string-search`
+
+> strchr/strrchr/strstr/strspn/strcspn/strpbrk/strtok; strtok merusak string.
+
+```c
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *email = "user@example.com";
+    printf("strchr  = %s\n", strchr(email, '@'));
+    printf("strrchr = %s\n", strrchr(email, '.'));
+    printf("strstr  = %s\n", strstr(email, "example"));
+
+    printf("strspn  = %zu\n", strspn("abc123", "abc"));
+    printf("strcspn = %zu\n", strcspn("abc123", "123"));
+    printf("strpbrk = %s\n", strpbrk(email, "@."));
+
+    char csv[] = "a,b,c";
+    for (char *token = strtok(csv, ","); token != NULL; token = strtok(NULL, ",")) {
+        printf("token=%s\n", token);
+    }
+    return 0;
+}
+```
+
+---
+
+## `std:time`
+
+> time/gmtime/strftime/mktime/difftime; gmtime untuk UTC, localtime untuk zona lokal.
+
+```c
+#include <stdio.h>
+#include <time.h>
+
+int main(void) {
+    time_t timestamp = (time_t)1700000000;
+    struct tm *utc = gmtime(&timestamp);
+    if (utc == NULL) {
+        return 1;
+    }
+
+    char buffer[64];
+    if (strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", utc) == 0) {
+        return 1;
+    }
+    printf("UTC = %s\n", buffer);
+
+    struct tm local = *utc;
+    local.tm_isdst = -1;
+    time_t roundtrip = mktime(&local);
+    printf("difftime = %.0f detik\n", difftime(roundtrip, timestamp));
+    return 0;
+}
+```
+
+---
+
+## `std:time-clock`
+
+> clock untuk CPU time, timespec_get untuk wall clock UTC, CLOCKS_PER_SEC.
+
+```c
+#include <stdio.h>
+#include <time.h>
+
+int main(void) {
+    clock_t start = clock();
+    volatile unsigned long sink = 0;
+    for (unsigned long i = 0; i < 1000000UL; ++i) {
+        sink += i;
+    }
+    clock_t end = clock();
+
+    printf("CPU = %.6f detik\n", (double)(end - start) / (double)CLOCKS_PER_SEC);
+    printf("CLOCKS_PER_SEC = %ld\n", (long)CLOCKS_PER_SEC);
+
+    struct timespec now;
+    if (timespec_get(&now, TIME_UTC) == TIME_UTC) {
+        printf("epoch = %lld detik %ld nanodetik\n",
+               (long long)now.tv_sec, (long)now.tv_nsec);
+    }
+    return 0;
+}
+```
+
+---
+
+## `std:threads`
+
+> C11 threads.h: thrd_create/join, mtx_t; compile dengan -pthread.
+
+```c
+#include <stdio.h>
+#include <threads.h>
+
+static mtx_t lock;
+static int counter = 0;
+
+static int worker(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 1000; ++i) {
+        if (mtx_lock(&lock) != thrd_success) {
+            return 1;
+        }
+        counter++;
+        mtx_unlock(&lock);
+    }
+    return 0;
+}
+
+int main(void) {
+    if (mtx_init(&lock, mtx_plain) != thrd_success) {
+        return 1;
+    }
+
+    thrd_t first;
+    thrd_t second;
+    if (thrd_create(&first, worker, NULL) != thrd_success ||
+        thrd_create(&second, worker, NULL) != thrd_success) {
+        return 1;
+    }
+
+    int first_result = 0;
+    int second_result = 0;
+    thrd_join(first, &first_result);
+    thrd_join(second, &second_result);
+    mtx_destroy(&lock);
+
+    printf("counter=%d first=%d second=%d\n",
+           counter, first_result, second_result);
+    return 0;
+}
+```
+
+---
+
+## `std:uchar`
+
+> char16_t/char32_t, mbrtoc16/c16rtomb, mbrtoc32; konversi UTF-8 ke unit UTF-16/32.
+
+```c
+#include <stdio.h>
+#include <string.h>
+#include <uchar.h>
+
+int main(void) {
+    const char *ascii = "A";
+    char16_t unit16[4] = {0};
+    mbstate_t state16 = {0};
+    size_t used = mbrtoc16(&unit16[0], ascii, strlen(ascii), &state16);
+    printf("mbrtoc16 used=%zu unit=U+%04X\n", used, (unsigned)unit16[0]);
+
+    char utf8[8] = {0};
+    mbstate_t state8 = {0};
+    size_t wrote = c16rtomb(utf8, unit16[0], &state8);
+    printf("c16rtomb wrote=%zu text=%s\n", wrote, utf8);
+
+    const char *emoji = "\xF0\x9F\x98\x80"; /* U+1F600 */
+    char32_t unit32[4] = {0};
+    mbstate_t state32 = {0};
+    used = mbrtoc32(&unit32[0], emoji, strlen(emoji), &state32);
+    printf("mbrtoc32 used=%zu unit=U+%04X\n", used, (unsigned)unit32[0]);
+    return 0;
+}
+```
+
+---
+
+## `std:wchar`
+
+> wchar_t, wcslen, wcscpy, wcscmp, wcschr, wmemcpy; wide string bukan UTF-8.
+
+```c
+#include <stdio.h>
+#include <wchar.h>
+
+int main(void) {
+    wchar_t text[] = L"Go C";
+    wchar_t copy[16];
+
+    wcscpy(copy, text);
+    printf("wcslen=%zu wcscmp=%d wcschr=%ls\n",
+           wcslen(text), wcscmp(copy, text), wcschr(text, L'C'));
+
+    wmemcpy(copy, text, wcslen(text) + 1);
+    printf("copy=%ls\n", copy);
+    return 0;
+}
+```
+
+---
+
+## `std:wctype`
+
+> iswalpha/iswdigit/iswspace, towlower, wctype/iswctype untuk locale wide char.
+
+```c
+#include <stdio.h>
+#include <wctype.h>
+
+int main(void) {
+    const wint_t chars[] = {L'A', L'5', L' ', L'a'};
+    const size_t count = sizeof(chars) / sizeof(chars[0]);
+
+    for (size_t i = 0; i < count; ++i) {
+        printf("char=%lc alpha=%d digit=%d space=%d lower=%lc\n",
+               (wint_t)chars[i],
+               iswalpha(chars[i]) != 0,
+               iswdigit(chars[i]) != 0,
+               iswspace(chars[i]) != 0,
+               (wint_t)towlower(chars[i]));
+    }
+
+    wctype_t alpha = wctype("alpha");
+    printf("wctype alpha A=%d\n", iswctype(L'A', alpha) != 0);
+    return 0;
+}
+```
+
+---
+
+## `std:complex`
+
+> complex.h: double complex, creal/cimag/cabs/carg, cexp; compile -lm.
+
+```c
+#include <complex.h>
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double complex z = 3.0 + 4.0 * I;
+    printf("real=%.1f imag=%.1f abs=%.1f arg=%.3f\n",
+           creal(z), cimag(z), cabs(z), carg(z));
+
+    double complex euler = cexp(I * acos(-1.0));
+    printf("e^(i*pi)=%.3f%+.3fi\n", creal(euler), cimag(euler));
+    return 0;
+}
+```
+
+---
+
+## `std:tgmath`
+
+> tgmath.h type-generic math: sqrt/fabs otomatis ikut float, double, long double.
+
+```c
+#include <stdio.h>
+#include <tgmath.h>
+
+int main(void) {
+    float f = 9.0f;
+    double d = 16.0;
+    long double ld = 25.0L;
+
+    printf("sqrt float=%.1f double=%.1f long=%.1Lf\n",
+           sqrt(f), sqrt(d), sqrt(ld));
+    printf("fabs double=%.1f float=%.1f\n", fabs(-3.5), fabs(-4.0f));
+    return 0;
+}
+```
+
+---
+
+## `std:stdnoreturn`
+
+> stdnoreturn.h: noreturn/_Noreturn untuk fungsi yang tidak pernah kembali.
+
+```c
+#include <stdnoreturn.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static noreturn void stop(void) {
+    printf("stop dipanggil\n");
+    exit(EXIT_SUCCESS);
+}
+
+int main(void) {
+    printf("sebelum stop\n");
+    stop();
+}
+```
+
+---
+
+## `std:iso646`
+
+> iso646.h: and/or/not/bitand/bitor/xor/compl sebagai operator alternatif.
+
+```c
+#include <iso646.h>
+#include <stdio.h>
+
+int main(void) {
+    int a = 6;
+    int b = 3;
+
+    printf("a and b = %d\n", a and b);
+    printf("a or b  = %d\n", a or b);
+    printf("not a   = %d\n", not a);
+    printf("a bitand b = %d\n", a bitand b);
+    printf("a bitor b  = %d\n", a bitor b);
+    printf("a xor b    = %d\n", a xor b);
+    printf("compl a    = %d\n", compl a);
+    return 0;
+}
+```
+

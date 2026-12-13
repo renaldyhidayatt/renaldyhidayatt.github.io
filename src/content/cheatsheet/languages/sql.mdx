@@ -1,0 +1,1703 @@
+---
+title: "SQL — Snippets"
+description: "42 runnable PostgreSQL SQL snippets (15+), each section a complete script demonstrating one statement or feature."
+date: "2026-12-13"
+created_at: "2026-12-13"
+updated_at: "2026-12-13"
+status: "verified"
+version: "PostgreSQL 15+"
+order: 4.1
+tags:
+  - sql
+  - language
+  - database
+  - postgresql
+  - snippets
+---
+
+# SQL — Snippets
+
+Runnable PostgreSQL-flavored SQL scripts, one per topic: DDL and constraints, indexes and `EXPLAIN`, views and materialized views, upsert/`MERGE`, partitioning, generated columns, transactions, isolation and locking, joins (including anti/semi/lateral joins), grouping and window functions, CTEs, JSONB and its indexes, arrays, date/time, full-text search, regex, and PL/pgSQL functions.
+
+Each section is a complete script you can run as-is; most are wrapped in a transaction that ends in `ROLLBACK`, so they leave nothing behind. The heading is the editor trigger prefix (searchable), the quote is the intent, and the block is the code.
+
+---
+
+## `sql:create-table`
+
+> CREATE TABLE dengan identity, timestamptz, check, unique, FK cascade, dan index.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE users (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email      text        NOT NULL UNIQUE,
+    name       text        NOT NULL,
+    role       text        NOT NULL DEFAULT 'user'
+                           CHECK (role IN ('user', 'admin')),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TEMP TABLE posts (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    bigint      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title      text        NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX posts_user_created_idx ON posts (user_id, created_at DESC);
+
+INSERT INTO users (email, name) VALUES
+    ('a@example.com', 'A'),
+    ('b@example.com', 'B');
+
+INSERT INTO posts (user_id, title) VALUES
+    (1, 'Halo PostgreSQL'),
+    (1, 'Index dan constraint');
+
+SELECT u.email, count(p.id) AS jumlah_post
+FROM users u
+LEFT JOIN posts p ON p.user_id = u.id
+GROUP BY u.email
+ORDER BY u.email;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:constraints`
+
+> Named constraint, CHECK, UNIQUE, FK deferrable, ON DELETE CASCADE.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE accounts (
+    id      bigint PRIMARY KEY,
+    balance numeric(12, 2) NOT NULL DEFAULT 0,
+    status  text           NOT NULL,
+    CONSTRAINT accounts_balance_nonnegative CHECK (balance >= 0),
+    CONSTRAINT accounts_status_valid CHECK (status IN ('active', 'frozen'))
+);
+
+CREATE TEMP TABLE parents (
+    id integer PRIMARY KEY
+);
+
+CREATE TEMP TABLE children (
+    id        integer PRIMARY KEY,
+    parent_id integer NOT NULL,
+    CONSTRAINT children_parent_fk
+        FOREIGN KEY (parent_id) REFERENCES parents(id)
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+-- FK deferrable boleh dilanggar sementara di dalam transaksi.
+INSERT INTO children (id, parent_id) VALUES (1, 10);
+INSERT INTO parents (id) VALUES (10);
+SET CONSTRAINTS children_parent_fk IMMEDIATE;
+
+INSERT INTO accounts (id, balance, status) VALUES (1, 100.00, 'active');
+
+SELECT conname, contype
+FROM pg_constraint
+WHERE conrelid IN ('parents'::regclass, 'children'::regclass)
+ORDER BY conname;
+
+SELECT * FROM accounts;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:alter-table`
+
+> ALTER TABLE add/drop/rename column, ubah tipe, default, dan constraint.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE orders (
+    id    integer PRIMARY KEY,
+    total numeric(10, 2)
+);
+
+ALTER TABLE orders ADD COLUMN status text NOT NULL DEFAULT 'pending';
+ALTER TABLE orders ALTER COLUMN total TYPE numeric(12, 2);
+ALTER TABLE orders RENAME COLUMN status TO state;
+ALTER TABLE orders ADD CONSTRAINT orders_total_nonnegative CHECK (total >= 0);
+ALTER TABLE orders ADD COLUMN note text;
+ALTER TABLE orders DROP COLUMN note;
+
+INSERT INTO orders (id, total, state) VALUES
+    (1, 150.00, 'paid'),
+    (2, 75.50, 'pending');
+
+SELECT id, total, state
+FROM orders
+ORDER BY id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:index-basic`
+
+> B-tree, composite, partial, expression, covering INCLUDE, dan unique index.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE events (
+    id         bigint GENERATED ALWAYS AS IDENTITY,
+    user_id    bigint      NOT NULL,
+    kind       text        NOT NULL,
+    payload    jsonb       NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX events_user_created_idx ON events (user_id, created_at DESC);
+CREATE INDEX events_kind_partial_idx ON events (kind) WHERE kind <> 'noise';
+CREATE INDEX events_lower_kind_idx ON events (lower(kind));
+CREATE INDEX events_covering_idx ON events (user_id) INCLUDE (created_at);
+CREATE UNIQUE INDEX events_once_idx ON events (user_id, kind, created_at);
+
+ANALYZE events;
+
+SELECT indexname, indexdef
+FROM pg_indexes
+WHERE schemaname LIKE 'pg_temp_%' AND tablename = 'events'
+ORDER BY indexname;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:index-explain`
+
+> EXPLAIN ANALYZE + BUFFERS; cek index scan vs seq scan dan biaya query.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE big_events (
+    id         bigint,
+    user_id    bigint,
+    created_at timestamptz
+);
+
+INSERT INTO big_events (id, user_id, created_at)
+SELECT g, g % 1000, now() - (g || ' seconds')::interval
+FROM generate_series(1, 50000) AS g;
+
+CREATE INDEX big_events_user_created_idx
+    ON big_events (user_id, created_at DESC);
+
+ANALYZE big_events;
+SET LOCAL enable_seqscan = off;
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, created_at
+FROM big_events
+WHERE user_id = 42
+ORDER BY created_at DESC
+LIMIT 10;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:view`
+
+> CREATE VIEW dan TEMP VIEW; view menyimpan query, bukan data.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    status  text    NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO orders (id, user_id, status, total) VALUES
+    (1, 1, 'paid', 100.00),
+    (2, 1, 'pending', 50.00),
+    (3, 2, 'paid', 75.00);
+
+CREATE TEMP VIEW paid_orders AS
+SELECT id, user_id, total
+FROM orders
+WHERE status = 'paid';
+
+SELECT * FROM paid_orders ORDER BY id;
+
+-- View bisa dipakai seperti tabel, tapi tetap dieksekusi ulang.
+SELECT user_id, sum(total) AS total_paid
+FROM paid_orders
+GROUP BY user_id
+ORDER BY user_id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:materialized-view`
+
+> Materialized view: simpan hasil query, refresh manual, index untuk refresh concurrent.
+
+```sql
+BEGIN;
+
+CREATE TABLE sales (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_at timestamptz NOT NULL,
+    amount     numeric(12, 2) NOT NULL
+);
+
+INSERT INTO sales (created_at, amount) VALUES
+    ('2025-01-01 10:00:00+00', 100.00),
+    ('2025-01-01 12:00:00+00', 50.00),
+    ('2025-01-02 09:00:00+00', 75.00);
+
+CREATE MATERIALIZED VIEW daily_sales AS
+SELECT date_trunc('day', created_at) AS day,
+       sum(amount) AS total
+FROM sales
+GROUP BY 1
+WITH NO DATA;
+
+REFRESH MATERIALIZED VIEW daily_sales;
+
+CREATE UNIQUE INDEX daily_sales_day_idx ON daily_sales (day);
+
+SELECT * FROM daily_sales ORDER BY day;
+
+-- Refresh concurrent butuh unique index dan tidak boleh di dalam blok transaksi
+-- yang sedang menulis ke view. Contoh produksi:
+-- REFRESH MATERIALIZED VIEW CONCURRENTLY daily_sales;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:upsert`
+
+> INSERT ... ON CONFLICT DO UPDATE/DO NOTHING, EXCLUDED, RETURNING.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE users (
+    email       text PRIMARY KEY,
+    name        text NOT NULL,
+    login_count integer NOT NULL DEFAULT 0
+);
+
+INSERT INTO users (email, name) VALUES ('a@example.com', 'A');
+
+INSERT INTO users (email, name) VALUES
+    ('a@example.com', 'A baru'),
+    ('b@example.com', 'B')
+ON CONFLICT (email) DO UPDATE
+SET name = EXCLUDED.name,
+    login_count = users.login_count + 1
+RETURNING email, name, login_count;
+
+INSERT INTO users (email, name) VALUES
+    ('a@example.com', 'tidak dipakai'),
+    ('c@example.com', 'C')
+ON CONFLICT (email) DO NOTHING;
+
+SELECT * FROM users ORDER BY email;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:merge`
+
+> MERGE (PostgreSQL 15+) untuk upsert batch dari tabel source.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE target_items (
+    id   integer PRIMARY KEY,
+    name text    NOT NULL,
+    qty  integer NOT NULL
+);
+
+CREATE TEMP TABLE source_items (
+    id   integer PRIMARY KEY,
+    name text    NOT NULL,
+    qty  integer NOT NULL
+);
+
+INSERT INTO target_items (id, name, qty) VALUES
+    (1, 'A', 1),
+    (2, 'B', 2);
+
+INSERT INTO source_items (id, name, qty) VALUES
+    (2, 'B baru', 20),
+    (3, 'C', 30);
+
+MERGE INTO target_items AS t
+USING source_items AS s
+ON t.id = s.id
+WHEN MATCHED THEN
+    UPDATE SET name = s.name, qty = s.qty
+WHEN NOT MATCHED THEN
+    INSERT (id, name, qty) VALUES (s.id, s.name, s.qty);
+
+SELECT * FROM target_items ORDER BY id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:partition`
+
+> Deklarative partitioning RANGE, partition pruning, dan primary key yang menyertakan partition key.
+
+```sql
+BEGIN;
+
+CREATE TABLE events (
+    id         bigint GENERATED ALWAYS AS IDENTITY,
+    created_at date   NOT NULL,
+    payload    text   NOT NULL,
+    PRIMARY KEY (id, created_at)
+) PARTITION BY RANGE (created_at);
+
+CREATE TABLE events_2025_01 PARTITION OF events
+    FOR VALUES FROM ('2025-01-01') TO ('2025-02-01');
+
+CREATE TABLE events_2025_02 PARTITION OF events
+    FOR VALUES FROM ('2025-02-01') TO ('2025-03-01');
+
+INSERT INTO events (created_at, payload) VALUES
+    ('2025-01-15', 'januari'),
+    ('2025-02-10', 'februari');
+
+SELECT tableoid::regclass AS partition, count(*) AS jumlah
+FROM events
+GROUP BY 1
+ORDER BY 1;
+
+EXPLAIN
+SELECT * FROM events
+WHERE created_at >= '2025-02-01' AND created_at < '2025-03-01';
+
+ROLLBACK;
+```
+
+---
+
+## `sql:generated-columns`
+
+> Identity column dan generated column STORED; nilai turunan dihitung database.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE order_items (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    sku        text    NOT NULL,
+    qty        integer NOT NULL CHECK (qty > 0),
+    price      numeric(12, 2) NOT NULL CHECK (price >= 0),
+    total      numeric(14, 2)
+               GENERATED ALWAYS AS (qty * price) STORED,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO order_items (sku, qty, price) VALUES
+    ('A', 2, 10.50),
+    ('B', 3, 2.00);
+
+SELECT id, sku, qty, price, total
+FROM order_items
+ORDER BY id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:transaction`
+
+> BEGIN/COMMIT/ROLLBACK/SAVEPOINT; atomicity dan partial rollback.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE ledger (
+    id     integer PRIMARY KEY,
+    amount numeric(12, 2) NOT NULL
+);
+
+INSERT INTO ledger (id, amount) VALUES (1, 100.00);
+
+SAVEPOINT before_second;
+INSERT INTO ledger (id, amount) VALUES (2, 200.00);
+ROLLBACK TO SAVEPOINT before_second;
+
+INSERT INTO ledger (id, amount) VALUES (3, 300.00);
+COMMIT;
+
+SELECT * FROM ledger ORDER BY id;
+
+-- Perubahan setelah BEGIN bisa dibatalkan seluruhnya.
+BEGIN;
+UPDATE ledger SET amount = amount + 1000;
+ROLLBACK;
+
+SELECT * FROM ledger ORDER BY id;
+
+-- Di aplikasi: BEGIN -> query -> COMMIT; kalau error -> ROLLBACK.
+-- Jangan menahan transaksi saat menunggu network/request user.
+```
+
+---
+
+## `sql:isolation`
+
+> Transaction isolation: READ COMMITTED, REPEATABLE READ, SERIALIZABLE, retry 40001.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE counters (
+    id integer PRIMARY KEY,
+    value integer NOT NULL
+);
+
+INSERT INTO counters VALUES (1, 0);
+COMMIT;
+
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+SELECT * FROM counters;
+COMMIT;
+
+BEGIN ISOLATION LEVEL SERIALIZABLE;
+UPDATE counters SET value = value + 1 WHERE id = 1;
+COMMIT;
+
+SELECT * FROM counters;
+
+-- Serializable bisa gagal dengan SQLSTATE 40001 (serialization_failure).
+-- Strategi aplikasi: rollback lalu ulangi seluruh transaksi dengan backoff.
+-- REPEATABLE READ di PostgreSQL juga mencegah phantom read.
+```
+
+---
+
+## `sql:locking`
+
+> Row lock: FOR UPDATE, SKIP LOCKED, NOWAIT untuk queue/job worker.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE jobs (
+    id     integer PRIMARY KEY,
+    status text NOT NULL DEFAULT 'queued'
+);
+
+INSERT INTO jobs (id) VALUES (1), (2), (3);
+
+WITH claimed AS (
+    SELECT id
+    FROM jobs
+    WHERE status = 'queued'
+    ORDER BY id
+    FOR UPDATE SKIP LOCKED
+    LIMIT 1
+)
+UPDATE jobs AS j
+SET status = 'running'
+FROM claimed AS c
+WHERE j.id = c.id
+RETURNING j.id, j.status;
+
+SELECT * FROM jobs ORDER BY id;
+
+-- FOR UPDATE mengunci baris sampai COMMIT/ROLLBACK.
+-- SKIP LOCKED membuat worker lain langsung mengambil job berikutnya.
+-- NOWAIT dipakai kalau ingin langsung gagal, bukan menunggu lock.
+
+ROLLBACK;
+```
+
+---
+
+## `sql:joins`
+
+> INNER/LEFT/RIGHT/FULL/CROSS JOIN dan self join; pahami baris yang hilang.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE users (
+    id   integer PRIMARY KEY,
+    name text NOT NULL
+);
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO users (id, name) VALUES (1, 'A'), (2, 'B'), (3, 'C');
+INSERT INTO orders (id, user_id, total) VALUES
+    (10, 1, 100.00),
+    (11, 1, 50.00),
+    (12, 2, 75.00),
+    (13, NULL, 25.00);
+
+SELECT u.name, o.id AS order_id, o.total
+FROM users u
+INNER JOIN orders o ON o.user_id = u.id
+ORDER BY u.name, o.id;
+
+SELECT u.name, o.id AS order_id
+FROM users u
+LEFT JOIN orders o ON o.user_id = u.id
+ORDER BY u.name, o.id;
+
+SELECT u.name, o.id AS order_id
+FROM users u
+RIGHT JOIN orders o ON o.user_id = u.id
+ORDER BY o.id;
+
+SELECT u.name, o.id AS order_id
+FROM users u
+FULL JOIN orders o ON o.user_id = u.id
+ORDER BY u.name NULLS LAST, o.id;
+
+SELECT count(*) AS cross_rows
+FROM users
+CROSS JOIN orders;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:anti-semi-join`
+
+> Anti-join dan semi-join: NOT EXISTS, EXISTS, LEFT JOIN IS NULL, jebakan NOT IN + NULL.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE users (
+    id   integer PRIMARY KEY,
+    name text NOT NULL
+);
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer,
+    status  text NOT NULL
+);
+
+INSERT INTO users (id, name) VALUES (1, 'A'), (2, 'B'), (3, 'C');
+INSERT INTO orders (id, user_id, status) VALUES
+    (10, 1, 'paid'),
+    (11, 1, 'pending'),
+    (12, 2, 'paid'),
+    (13, NULL, 'paid');
+
+-- Anti-join: user yang belum pernah order.
+SELECT u.*
+FROM users u
+WHERE NOT EXISTS (
+    SELECT 1 FROM orders o WHERE o.user_id = u.id
+)
+ORDER BY u.id;
+
+SELECT u.*
+FROM users u
+LEFT JOIN orders o ON o.user_id = u.id
+WHERE o.id IS NULL
+ORDER BY u.id;
+
+-- NOT IN bisa menghasilkan 0 baris kalau subquery berisi NULL.
+SELECT u.*
+FROM users u
+WHERE u.id NOT IN (SELECT user_id FROM orders)
+ORDER BY u.id;
+
+-- Semi-join: user yang punya minimal satu order paid.
+SELECT u.*
+FROM users u
+WHERE EXISTS (
+    SELECT 1 FROM orders o
+    WHERE o.user_id = u.id AND o.status = 'paid'
+)
+ORDER BY u.id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:lateral-join`
+
+> LATERAL join untuk top-N per grup; alternatif DISTINCT ON/window function.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE users (
+    id   integer PRIMARY KEY,
+    name text NOT NULL
+);
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO users (id, name) VALUES (1, 'A'), (2, 'B'), (3, 'C');
+INSERT INTO orders (id, user_id, total) VALUES
+    (10, 1, 100.00),
+    (11, 1, 50.00),
+    (12, 1, 75.00),
+    (13, 2, 200.00),
+    (14, 2, 25.00);
+
+SELECT u.name, o.id AS order_id, o.total
+FROM users u
+LEFT JOIN LATERAL (
+    SELECT id, total
+    FROM orders
+    WHERE user_id = u.id
+    ORDER BY total DESC, id
+    LIMIT 2
+) AS o ON true
+ORDER BY u.name, o.total DESC NULLS LAST;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:set-ops`
+
+> UNION, UNION ALL, INTERSECT, EXCEPT; bedakan deduplikasi vs tidak.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE current_users (id integer PRIMARY KEY);
+CREATE TEMP TABLE archived_users (id integer PRIMARY KEY);
+
+INSERT INTO current_users VALUES (1), (2), (3);
+INSERT INTO archived_users VALUES (2), (3), (4);
+
+SELECT id FROM current_users
+UNION
+SELECT id FROM archived_users
+ORDER BY id;
+
+SELECT id FROM current_users
+UNION ALL
+SELECT id FROM archived_users
+ORDER BY id;
+
+SELECT id FROM current_users
+INTERSECT
+SELECT id FROM archived_users
+ORDER BY id;
+
+SELECT id FROM current_users
+EXCEPT
+SELECT id FROM archived_users
+ORDER BY id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:subqueries`
+
+> Scalar subquery, correlated subquery, IN, EXISTS; kapan memilih join.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE users (
+    id   integer PRIMARY KEY,
+    name text NOT NULL
+);
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO users (id, name) VALUES (1, 'A'), (2, 'B'), (3, 'C');
+INSERT INTO orders (id, user_id, total) VALUES
+    (10, 1, 100.00),
+    (11, 1, 50.00),
+    (12, 2, 75.00);
+
+-- Scalar subquery: total per user, user tanpa order tetap muncul.
+SELECT u.id, u.name,
+       (SELECT coalesce(sum(o.total), 0)
+        FROM orders o
+        WHERE o.user_id = u.id) AS total
+FROM users u
+ORDER BY u.id;
+
+-- Correlated subquery: order di atas rata-rata user tersebut.
+SELECT o.id, o.user_id, o.total
+FROM orders o
+WHERE o.total > (
+    SELECT avg(o2.total)
+    FROM orders o2
+    WHERE o2.user_id = o.user_id
+)
+ORDER BY o.id;
+
+-- EXISTS biasanya lebih aman daripada IN kalau kolom bisa NULL.
+SELECT u.*
+FROM users u
+WHERE EXISTS (
+    SELECT 1 FROM orders o WHERE o.user_id = u.id
+)
+ORDER BY u.id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:group-by`
+
+> GROUP BY, HAVING, FILTER, count(DISTINCT), dan agregasi bersyarat.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    status  text NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO orders (id, user_id, status, total) VALUES
+    (10, 1, 'paid', 100.00),
+    (11, 1, 'paid', 50.00),
+    (12, 1, 'pending', 25.00),
+    (13, 2, 'paid', 75.00),
+    (14, 2, 'cancelled', 10.00),
+    (15, 3, 'pending', 20.00);
+
+SELECT user_id,
+       count(*) AS semua_order,
+       count(*) FILTER (WHERE status = 'paid') AS paid_order,
+       count(DISTINCT status) AS status_unik,
+       sum(total) AS total_semua,
+       sum(total) FILTER (WHERE status = 'paid') AS total_paid
+FROM orders
+GROUP BY user_id
+HAVING count(*) >= 2
+ORDER BY user_id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:rollup-cube`
+
+> GROUP BY ROLLUP/CUBE/GROUPING SETS dan GROUPING() untuk subtotal.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE sales (
+    region  text NOT NULL,
+    product text NOT NULL,
+    amount  numeric(12, 2) NOT NULL
+);
+
+INSERT INTO sales (region, product, amount) VALUES
+    ('Jakarta', 'A', 100.00),
+    ('Jakarta', 'B', 50.00),
+    ('Bandung', 'A', 75.00),
+    ('Bandung', 'B', 25.00);
+
+SELECT region,
+       product,
+       sum(amount) AS total,
+       GROUPING(region) AS region_is_total,
+       GROUPING(product) AS product_is_total
+FROM sales
+GROUP BY ROLLUP (region, product)
+ORDER BY region NULLS LAST, product NULLS LAST;
+
+SELECT region, product, sum(amount) AS total
+FROM sales
+GROUP BY CUBE (region, product)
+ORDER BY region NULLS LAST, product NULLS LAST;
+
+SELECT region, product, sum(amount) AS total
+FROM sales
+GROUP BY GROUPING SETS ((region), (product), ())
+ORDER BY region NULLS LAST, product NULLS LAST;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:aggregate-strings`
+
+> string_agg, array_agg, bool_and, count(DISTINCT), dan agregasi teks.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE members (
+    team   text NOT NULL,
+    name   text NOT NULL,
+    active boolean NOT NULL
+);
+
+INSERT INTO members (team, name, active) VALUES
+    ('backend', 'Budi', true),
+    ('backend', 'Ani', true),
+    ('backend', 'Cici', false),
+    ('frontend', 'Dodi', true),
+    ('frontend', 'Eka', true);
+
+SELECT team,
+       string_agg(name, ', ' ORDER BY name) AS anggota,
+       array_agg(name ORDER BY name) AS anggota_array,
+       bool_and(active) AS semua_active,
+       count(*) FILTER (WHERE active) AS active_count,
+       count(DISTINCT active) AS nilai_active_unik
+FROM members
+GROUP BY team
+ORDER BY team;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:window-basic`
+
+> ROW_NUMBER, RANK, DENSE_RANK, NTILE untuk peringkat dan pembagian bucket.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE scores (
+    user_id integer NOT NULL,
+    score   integer NOT NULL
+);
+
+INSERT INTO scores (user_id, score) VALUES
+    (1, 100),
+    (2, 100),
+    (3, 90),
+    (4, 80),
+    (5, 80),
+    (6, 70);
+
+SELECT user_id,
+       score,
+       row_number() OVER (ORDER BY score DESC, user_id) AS row_number,
+       rank()       OVER (ORDER BY score DESC) AS rank,
+       dense_rank() OVER (ORDER BY score DESC) AS dense_rank,
+       ntile(3)     OVER (ORDER BY score DESC, user_id) AS bucket
+FROM scores
+ORDER BY score DESC, user_id;
+
+-- PARTITION BY membuat peringkat dihitung ulang per grup.
+SELECT user_id,
+       score,
+       row_number() OVER (PARTITION BY score ORDER BY user_id) AS nomor_dalam_nilai
+FROM scores
+ORDER BY score DESC, user_id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:window-frame`
+
+> Window frame: running total, moving average, lag/lead, first_value/last_value.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE daily_sales (
+    day    date NOT NULL PRIMARY KEY,
+    amount numeric(12, 2) NOT NULL
+);
+
+INSERT INTO daily_sales (day, amount) VALUES
+    ('2025-01-01', 100.00),
+    ('2025-01-02', 50.00),
+    ('2025-01-03', 75.00),
+    ('2025-01-04', 25.00),
+    ('2025-01-05', 200.00);
+
+SELECT day,
+       amount,
+       sum(amount) OVER (
+           ORDER BY day
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS running_total,
+       avg(amount) OVER (
+           ORDER BY day
+           ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+       ) AS moving_avg_3,
+       lag(amount)  OVER (ORDER BY day) AS previous_amount,
+       lead(amount) OVER (ORDER BY day) AS next_amount,
+       first_value(amount) OVER (
+           ORDER BY day
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+       ) AS first_amount,
+       last_value(amount) OVER (
+           ORDER BY day
+           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+       ) AS last_amount
+FROM daily_sales
+ORDER BY day;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:top-n-per-group`
+
+> Top-N per grup dengan DISTINCT ON dan ROW_NUMBER.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO orders (id, user_id, total) VALUES
+    (10, 1, 100.00),
+    (11, 1, 50.00),
+    (12, 1, 75.00),
+    (13, 2, 200.00),
+    (14, 2, 25.00),
+    (15, 2, 300.00);
+
+-- DISTINCT ON: satu baris teratas per user.
+SELECT DISTINCT ON (user_id)
+       user_id, id, total
+FROM orders
+ORDER BY user_id, total DESC, id;
+
+-- ROW_NUMBER lebih fleksibel untuk top 2, top 3, dan filter lain.
+SELECT user_id, id, total
+FROM (
+    SELECT user_id, id, total,
+           row_number() OVER (
+               PARTITION BY user_id
+               ORDER BY total DESC, id
+           ) AS rn
+    FROM orders
+) AS ranked
+WHERE rn <= 2
+ORDER BY user_id, rn;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:pagination`
+
+> Pagination OFFSET vs keyset/cursor; keyset lebih stabil untuk data berubah.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE posts (
+    id         bigint PRIMARY KEY,
+    title      text NOT NULL,
+    created_at timestamptz NOT NULL
+);
+
+INSERT INTO posts (id, title, created_at)
+SELECT g,
+       'Post ' || g,
+       timestamptz '2025-01-01 00:00:00+00' - (g || ' minutes')::interval
+FROM generate_series(1, 30) AS g;
+
+-- OFFSET: sederhana, tapi makin lambat dan bisa skip/duplikat saat data berubah.
+SELECT id, title, created_at
+FROM posts
+ORDER BY created_at DESC, id DESC
+LIMIT 5 OFFSET 10;
+
+-- Keyset: ambil halaman berikut setelah baris terakhir halaman sebelumnya.
+SELECT id, title, created_at
+FROM posts
+WHERE (created_at, id) < ('2025-01-01 00:00:00+00'::timestamptz, 11)
+ORDER BY created_at DESC, id DESC
+LIMIT 5;
+
+-- Index yang mendukung: (created_at DESC, id DESC).
+
+ROLLBACK;
+```
+
+---
+
+## `sql:cte`
+
+> Common Table Expression, multiple CTE, dan data-modifying CTE.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    status  text NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+CREATE TEMP TABLE archive (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    status  text NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO orders (id, user_id, status, total) VALUES
+    (10, 1, 'paid', 100.00),
+    (11, 1, 'cancelled', 50.00),
+    (12, 2, 'paid', 75.00),
+    (13, 2, 'cancelled', 25.00);
+
+WITH paid AS (
+    SELECT user_id, sum(total) AS total_paid
+    FROM orders
+    WHERE status = 'paid'
+    GROUP BY user_id
+),
+ranked AS (
+    SELECT user_id, total_paid,
+           rank() OVER (ORDER BY total_paid DESC) AS posisi
+    FROM paid
+)
+SELECT * FROM ranked ORDER BY posisi, user_id;
+
+-- Data-modifying CTE: pindahkan order cancelled ke archive dalam satu statement.
+WITH moved AS (
+    DELETE FROM orders
+    WHERE status = 'cancelled'
+    RETURNING *
+)
+INSERT INTO archive (id, user_id, status, total)
+SELECT id, user_id, status, total FROM moved;
+
+SELECT 'orders' AS tabel, count(*) FROM orders
+UNION ALL
+SELECT 'archive', count(*) FROM archive;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:recursive-cte`
+
+> WITH RECURSIVE untuk hierarki organisasi dan graph traversal; guard cycle.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE employees (
+    id        integer PRIMARY KEY,
+    parent_id integer REFERENCES employees(id),
+    name      text NOT NULL
+);
+
+INSERT INTO employees (id, parent_id, name) VALUES
+    (1, NULL, 'CEO'),
+    (2, 1, 'CTO'),
+    (3, 1, 'CFO'),
+    (4, 2, 'Backend Lead'),
+    (5, 2, 'Frontend Lead'),
+    (6, 4, 'Backend Engineer');
+
+WITH RECURSIVE org AS (
+    SELECT id, parent_id, name,
+           1 AS depth,
+           ARRAY[id] AS path
+    FROM employees
+    WHERE parent_id IS NULL
+
+    UNION ALL
+
+    SELECT e.id, e.parent_id, e.name,
+           o.depth + 1,
+           o.path || e.id
+    FROM employees e
+    JOIN org o ON e.parent_id = o.id
+    WHERE NOT e.id = ANY(o.path)
+)
+SELECT repeat('  ', depth - 1) || name AS hierarki,
+       depth,
+       path
+FROM org
+ORDER BY path;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:pivot`
+
+> Pivot dengan conditional aggregation/FILTER; tidak butuh extension.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    status  text NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO orders (id, user_id, status, total) VALUES
+    (10, 1, 'paid', 100.00),
+    (11, 1, 'pending', 50.00),
+    (12, 1, 'cancelled', 25.00),
+    (13, 2, 'paid', 75.00),
+    (14, 2, 'pending', 20.00);
+
+SELECT user_id,
+       coalesce(sum(total) FILTER (WHERE status = 'paid'), 0) AS paid,
+       coalesce(sum(total) FILTER (WHERE status = 'pending'), 0) AS pending,
+       coalesce(sum(total) FILTER (WHERE status = 'cancelled'), 0) AS cancelled,
+       coalesce(sum(total), 0) AS total
+FROM orders
+GROUP BY user_id
+ORDER BY user_id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:median-percentile`
+
+> Median, percentile_cont/percentile_disc, dan mode untuk statistik.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE orders (
+    id     integer PRIMARY KEY,
+    status text NOT NULL,
+    total  numeric(12, 2) NOT NULL
+);
+
+INSERT INTO orders (id, status, total) VALUES
+    (1, 'paid', 10.00),
+    (2, 'paid', 20.00),
+    (3, 'paid', 30.00),
+    (4, 'paid', 40.00),
+    (5, 'pending', 100.00);
+
+SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY total) AS median_cont,
+       percentile_disc(0.5) WITHIN GROUP (ORDER BY total) AS median_disc,
+       percentile_cont(0.9) WITHIN GROUP (ORDER BY total) AS p90,
+       percentile_cont(ARRAY[0.25, 0.5, 0.75])
+           WITHIN GROUP (ORDER BY total) AS quartiles
+FROM orders;
+
+SELECT mode() WITHIN GROUP (ORDER BY status) AS status_terbanyak
+FROM orders;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:gaps-islands`
+
+> Gaps and islands: cari rentang angka/ tanggal yang berurutan dengan row_number.
+
+```sql
+WITH numbers AS (
+    SELECT g AS n FROM generate_series(1, 12) AS g
+),
+filtered AS (
+    SELECT n
+    FROM numbers
+    WHERE n NOT IN (3, 4, 8)
+),
+grouped AS (
+    SELECT n,
+           n - row_number() OVER (ORDER BY n) AS grp
+    FROM filtered
+)
+SELECT min(n) AS range_start,
+       max(n) AS range_end,
+       count(*) AS length
+FROM grouped
+GROUP BY grp
+ORDER BY range_start;
+
+-- Untuk tanggal, ganti n dengan tanggal dan pakai:
+-- tanggal - (row_number() OVER (ORDER BY tanggal) * interval '1 day')
+```
+
+---
+
+## `sql:dedupe`
+
+> Hapus duplikat dengan ctid/row_number; simpan baris terbaru.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE contacts (
+    id         integer PRIMARY KEY,
+    email      text NOT NULL,
+    updated_at timestamptz NOT NULL
+);
+
+INSERT INTO contacts (id, email, updated_at) VALUES
+    (1, 'a@example.com', '2025-01-01'),
+    (2, 'a@example.com', '2025-02-01'),
+    (3, 'b@example.com', '2025-01-15'),
+    (4, 'b@example.com', '2025-01-15'),
+    (5, 'c@example.com', '2025-03-01');
+
+-- Simpan updated_at terbaru; kalau sama, simpan id terbesar.
+DELETE FROM contacts AS c
+USING contacts AS d
+WHERE c.email = d.email
+  AND (c.updated_at < d.updated_at
+       OR (c.updated_at = d.updated_at AND c.id < d.id));
+
+SELECT * FROM contacts ORDER BY email, id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:null-handling`
+
+> NULL semantics: IS NULL, IS DISTINCT FROM, COALESCE, NULLIF, NOT IN trap.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE users (
+    id   integer PRIMARY KEY,
+    name text
+);
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO users (id, name) VALUES (1, 'A'), (2, NULL), (3, 'C');
+INSERT INTO orders (id, user_id, total) VALUES
+    (10, 1, 100.00),
+    (11, NULL, 50.00);
+
+SELECT NULL = NULL AS eq,
+       NULL IS NULL AS is_null,
+       NULL IS DISTINCT FROM NULL AS is_distinct,
+       COALESCE(NULL, 'fallback') AS coalesce_value,
+       NULLIF(10, 10) AS nullif_value;
+
+SELECT id, name
+FROM users
+ORDER BY name NULLS LAST, id;
+
+-- NOT IN dengan NULL di subquery bisa mengembalikan 0 baris.
+SELECT u.*
+FROM users u
+WHERE u.id NOT IN (SELECT user_id FROM orders)
+ORDER BY u.id;
+
+-- Versi aman:
+SELECT u.*
+FROM users u
+WHERE NOT EXISTS (
+    SELECT 1 FROM orders o WHERE o.user_id = u.id
+)
+ORDER BY u.id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:conditional`
+
+> CASE, COALESCE, NULLIF, GREATEST, LEAST untuk transformasi nilai.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE orders (
+    id     integer PRIMARY KEY,
+    total  numeric(12, 2),
+    status text NOT NULL
+);
+
+INSERT INTO orders (id, total, status) VALUES
+    (1, 1200.00, 'paid'),
+    (2, 600.00, 'paid'),
+    (3, 100.00, 'pending'),
+    (4, NULL, 'cancelled');
+
+SELECT id,
+       total,
+       CASE
+           WHEN total IS NULL THEN 'unknown'
+           WHEN total >= 1000 THEN 'gold'
+           WHEN total >= 500 THEN 'silver'
+           ELSE 'bronze'
+       END AS tier,
+       coalesce(total, 0) AS total_aman,
+       nullif(status, 'cancelled') AS status_aktif,
+       greatest(coalesce(total, 0), 10) AS minimal_10,
+       least(coalesce(total, 0), 1000) AS maksimal_1000
+FROM orders
+ORDER BY id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:jsonb`
+
+> JSONB operator ->, ->>, #>>, containment @>, jsonb_path_query, dan unnest array.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE events (
+    id      integer PRIMARY KEY,
+    payload jsonb NOT NULL
+);
+
+INSERT INTO events (id, payload) VALUES
+    (1, '{"type":"login","user":{"id":7,"name":"Budi"},"items":[]}'),
+    (2, '{"type":"checkout","user":{"id":7,"name":"Budi"},"items":[{"sku":"A","qty":2},{"sku":"B","qty":1}]}');
+
+SELECT id,
+       payload ->> 'type' AS type,
+       payload #>> '{user,id}' AS user_id,
+       payload @> '{"type":"login"}' AS is_login
+FROM events
+ORDER BY id;
+
+SELECT e.id, item ->> 'sku' AS sku, (item ->> 'qty')::int AS qty
+FROM events e
+CROSS JOIN LATERAL jsonb_array_elements(e.payload -> 'items') AS item
+ORDER BY e.id, sku;
+
+SELECT id, jsonb_path_query(payload, '$.items[*].sku') AS sku
+FROM events
+WHERE payload ? 'items'
+ORDER BY id;
+
+ROLLBACK;
+```
+
+---
+
+## `sql:jsonb-index`
+
+> Index untuk JSONB: GIN jsonb_path_ops untuk containment, expression index untuk field.
+
+```sql
+BEGIN;
+
+CREATE TABLE docs (
+    id  bigint,
+    doc jsonb NOT NULL
+);
+
+INSERT INTO docs (id, doc) VALUES
+    (1, '{"type":"article","tags":["sql","postgres"]}'),
+    (2, '{"type":"page","tags":["docs"]}'),
+    (3, '{"type":"article","tags":["json"]}');
+
+CREATE INDEX docs_doc_gin_idx
+    ON docs USING gin (doc jsonb_path_ops);
+
+CREATE INDEX docs_type_idx
+    ON docs ((doc ->> 'type'));
+
+CREATE INDEX docs_tags_gin_idx
+    ON docs USING gin ((doc -> 'tags'));
+
+SET LOCAL enable_seqscan = off;
+
+EXPLAIN
+SELECT * FROM docs
+WHERE doc @> '{"type":"article"}';
+
+EXPLAIN
+SELECT * FROM docs
+WHERE doc ->> 'type' = 'article';
+
+ROLLBACK;
+```
+
+---
+
+## `sql:arrays`
+
+> Array PostgreSQL: cardinality, ANY, array_position, unnest, array_agg.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE posts (
+    id   integer PRIMARY KEY,
+    tags text[] NOT NULL
+);
+
+INSERT INTO posts (id, tags) VALUES
+    (1, ARRAY['sql', 'postgres', 'json']),
+    (2, ARRAY['go', 'sql']),
+    (3, ARRAY['rust']);
+
+SELECT id,
+       tags,
+       cardinality(tags) AS jumlah_tag,
+       'sql' = ANY(tags) AS punya_sql,
+       array_position(tags, 'sql') AS posisi_sql
+FROM posts
+ORDER BY id;
+
+SELECT p.id, t.tag
+FROM posts p
+CROSS JOIN LATERAL unnest(p.tags) AS t(tag)
+ORDER BY p.id, t.tag;
+
+SELECT array_agg(DISTINCT t.tag ORDER BY t.tag) AS semua_tag
+FROM posts p
+CROSS JOIN LATERAL unnest(p.tags) AS t(tag);
+
+ROLLBACK;
+```
+
+---
+
+## `sql:date-time`
+
+> Date/time: date_trunc, interval, extract, age, to_char, timezone.
+
+```sql
+SELECT now() AS sekarang,
+       current_date AS hari_ini,
+       date_trunc('day', now()) AS awal_hari,
+       now() - interval '7 days' AS seminggu_lalu,
+       extract(year FROM now()) AS tahun,
+       age(timestamptz '2020-01-01', timestamptz '2019-01-01') AS selisih,
+       to_char(now(), 'YYYY-MM-DD HH24:MI:SS') AS format,
+       timezone('Asia/Jakarta', now()) AS waktu_jakarta;
+
+-- date_trunc untuk grouping harian/bulanan:
+SELECT date_trunc('month', now()) AS awal_bulan,
+       date_trunc('hour', now()) AS awal_jam;
+```
+
+---
+
+## `sql:date-series`
+
+> generate_series + LEFT JOIN untuk zero-fill laporan harian.
+
+```sql
+WITH days AS (
+    SELECT date '2025-01-01' + g AS day
+    FROM generate_series(0, 6) AS g
+),
+sales(day, amount) AS (
+    VALUES
+        (date '2025-01-01', 100.00),
+        (date '2025-01-03', 50.00),
+        (date '2025-01-03', 25.00),
+        (date '2025-01-06', 75.00)
+),
+daily AS (
+    SELECT day, sum(amount) AS total
+    FROM sales
+    GROUP BY day
+)
+SELECT d.day,
+       coalesce(s.total, 0) AS total
+FROM days d
+LEFT JOIN daily s USING (day)
+ORDER BY d.day;
+```
+
+---
+
+## `sql:text-search`
+
+> Full-text search PostgreSQL: to_tsvector, plainto_tsquery, GIN, ts_rank, ts_headline.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE articles (
+    id    integer PRIMARY KEY,
+    title text NOT NULL,
+    body  text NOT NULL
+);
+
+INSERT INTO articles (id, title, body) VALUES
+    (1, 'PostgreSQL Index', 'PostgreSQL menyediakan GIN untuk full text search dan jsonb.'),
+    (2, 'Go Backend', 'Go cocok untuk API backend dan worker.'),
+    (3, 'SQL Tuning', 'Index dan query plan penting untuk performa SQL.');
+
+CREATE INDEX articles_fts_idx
+    ON articles USING gin (to_tsvector('english', title || ' ' || body));
+
+SELECT id, title,
+       ts_rank(
+           to_tsvector('english', title || ' ' || body),
+           plainto_tsquery('english', 'postgresql index')
+       ) AS rank
+FROM articles
+WHERE to_tsvector('english', title || ' ' || body)
+      @@ plainto_tsquery('english', 'postgresql index')
+ORDER BY rank DESC, id;
+
+SELECT ts_headline(
+           'english',
+           body,
+           plainto_tsquery('english', 'postgresql')
+       ) AS headline
+FROM articles
+WHERE to_tsvector('english', title || ' ' || body)
+      @@ plainto_tsquery('english', 'postgresql');
+
+ROLLBACK;
+```
+
+---
+
+## `sql:regex-like`
+
+> LIKE/ILIKE, SIMILAR TO, regexp_replace, regexp_matches, regexp_split_to_table.
+
+```sql
+SELECT 'abc123' LIKE 'abc%' AS like_prefix,
+       'ABC' ILIKE 'abc' AS ilike_case_insensitive,
+       'abc' SIMILAR TO 'a(b|c)c' AS similar;
+
+SELECT regexp_replace(
+           '2025-12-05',
+           '(\d{4})-(\d{2})-(\d{2})',
+           '\3/\2/\1'
+       ) AS tanggal_dibalik;
+
+SELECT regexp_matches('a1b22', '[0-9]+', 'g') AS angka;
+
+SELECT regexp_split_to_table('a,b;c', '[,;]') AS token;
+
+-- regexp_like (PostgreSQL 15+):
+SELECT regexp_like('abc123', '^[a-z]+[0-9]+$') AS cocok;
+```
+
+---
+
+## `sql:function-plpgsql`
+
+> Function PL/pgSQL dan SQL: parameter, IF/ELSIF, RETURNS TABLE, dan pemanggilan.
+
+```sql
+BEGIN;
+
+CREATE OR REPLACE FUNCTION snippet_classify_total(p_total numeric)
+RETURNS text
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF p_total >= 1000 THEN
+        RETURN 'gold';
+    ELSIF p_total >= 500 THEN
+        RETURN 'silver';
+    ELSE
+        RETURN 'bronze';
+    END IF;
+END;
+$$;
+
+CREATE TEMP TABLE orders (
+    id      integer PRIMARY KEY,
+    user_id integer NOT NULL,
+    total   numeric(12, 2) NOT NULL
+);
+
+INSERT INTO orders (id, user_id, total) VALUES
+    (1, 1, 700.00),
+    (2, 1, 400.00),
+    (3, 2, 1200.00);
+
+CREATE OR REPLACE FUNCTION snippet_user_totals(p_min numeric)
+RETURNS TABLE(user_id integer, total numeric)
+LANGUAGE sql
+AS $$
+    SELECT o.user_id, sum(o.total)
+    FROM orders o
+    GROUP BY o.user_id
+    HAVING sum(o.total) >= p_min
+    ORDER BY o.user_id;
+$$;
+
+SELECT snippet_classify_total(1200) AS tier_gold,
+       snippet_classify_total(600) AS tier_silver,
+       snippet_classify_total(100) AS tier_bronze;
+
+SELECT * FROM snippet_user_totals(500) ORDER BY user_id;
+
+ROLLBACK;
+```

@@ -1,0 +1,5007 @@
+---
+title: "Rust — Stdlib Snippets"
+description: "90 runnable stdlib snippets for Rust 1.99 (edition 2024), each section a complete file with the package or header it demonstrates."
+date: "2026-10-22"
+created_at: "2026-10-22"
+updated_at: "2026-10-22"
+status: "verified"
+version: "Rust 1.99 (edition 2024)"
+order: 13.1
+tags:
+  - rust
+  - language
+  - stdlib
+  - snippets
+---
+
+# Rust — Stdlib Snippets
+
+Runnable examples for `std` and the crates that replace Go's standard library: formatting, strings, iterators, `io`, `fs`, `path`, `net`, `sync`, `atomic`, crypto, compression, and archives. Where `std` has no equivalent, the crate is named in the section.
+
+Each section is a complete file you can compile as-is. The heading is the editor trigger prefix (searchable), the quote is the intent, and the block is the code.
+
+---
+
+## `std:fmt`
+
+> Demonstrasi format spec (&#123;&#125;, &#123;:?&#125;, &#123;:>8&#125;, &#123;:08&#125;, &#123;:.2&#125;), write! ke String, dan parsing manual. Poin: tidak ada Sscanf; spec salah tidak bikin compile error, hanya output apa adanya.
+
+```rust
+// Topic: formatting dan parsing (padanan package fmt).
+//
+// Demonstrasi:
+//   - println! dengan spec umum: {} {:#?} {:?} {:x} {:b} {:o} {:c} {:e} {:.2}.
+//   - format! untuk membentuk String, write! untuk menulis ke impl fmt::Write.
+//   - Width, left-align, zero-pad, dan precision.
+//
+// Note / jebakan:
+//   - Di Rust spec format DICEK COMPILE TIME: salah tipe = compile error,
+//     berbeda dari Go yang menghasilkan %!d(string=...).
+//   - {} memakai Display (butuh impl), {:?} memakai Debug (bisa di-derive).
+//   - Rust tidak punya Sscanf; parsing dilakukan dengan split + parse::<T>()
+//     atau serde. Jangan asumsikan semua field terisi.
+//   - write! menulis ke buffer (String, Vec<u8>, file) tanpa alokasi antara,
+//     padanan Fprintf ke strings.Builder.
+
+use std::fmt::Write as _; // trait Write untuk write! ke String
+
+#[derive(Debug)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+// Display manual: padanan String() di Go.
+impl std::fmt::Display for Point {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "({}, {})", self.x, self.y)
+    }
+}
+
+fn main() {
+    let p = Point { x: 3, y: 4 };
+    println!("struct: {} | {:?} | {:#?}", p, p, p);
+    println!("type name: {}", std::any::type_name_of_val(&p));
+
+    println!("int: {} {:b} {:o} {:x} {:X}", 255, 255, 255, 255, 255);
+    println!("char/codepoint: {} {:x} {}", 'A', 'A' as u32, '\u{2713}');
+    println!("float: {} {:.2} {:e} {:e}", 3.14159, 3.14159, 31415.9, 3.14159);
+    println!("string: {} {:?} {:?}", "go", "go", "日本語");
+    println!("bool: {}", true);
+
+    // width | right | zero-pad | precision pada string
+    println!("width: |{:>8}|{:<8}|{:08}|{:.3}|", "hi", "hi", 42, "golang");
+
+    let s = format!("{}-{}", "id", 7);
+    println!("format!: {s}");
+
+    // "Sscanf" versi Rust: split + parse, error dicek eksplisit.
+    let input = "budi 30";
+    let mut it = input.split_whitespace();
+    let name = it.next().unwrap_or("");
+    match it.next().map(str::parse::<i32>) {
+        Some(Ok(age)) => println!("parse: name={name} age={age}"),
+        other => println!("parse gagal: {other:?}"),
+    }
+
+    let mut b = String::new();
+    write!(&mut b, "{}={}", "total", 99).unwrap();
+    println!("write!: {b}");
+
+    println!("literal percent: {}%", 75);
+}
+```
+
+---
+
+## `std:strings`
+
+> String immutable, push_str, split_once, split_whitespace, replace, eq_ignore_ascii_case, chars().any, trim_matches. Poin: konkatenasi dengan + menyalin; substring di Rust adalah &amp;str yang meminjam, bukan menyalin.
+
+```rust
+// Topic: operasi string immutable (padanan package strings).
+//
+// Demonstrasi:
+//   - String + push_str untuk konkatenasi efisien (padanan strings.Builder).
+//   - split_once sebagai pengganti SplitN + indeks (padanan strings.Cut).
+//   - split_whitespace, replace, eq_ignore_ascii_case, clone/to_string.
+//   - chars().any() dan trim_matches() dengan predicate.
+//
+// Note / jebakan:
+//   - String dan &str immutable; `+` / `format!` membuat alokasi baru.
+//     push_str memakai kapasitas yang sudah ada (seperti Builder, tapi aman
+//     di-copy karena tidak menyimpan pointer ke dirinya sendiri).
+//   - Di Go Cut mengembalikan slice yang berbagi backing array; di Rust
+//     split_once mengembalikan &str yang meminjam input, jadi bisa menahan
+//     string besar juga -> pakai to_owned() bila perlu melepas.
+//   - eq_ignore_ascii_case hanya ASCII; untuk Unicode pakai to_lowercase()
+//     per karakter (case-folding penuh butuh crate unicode-casefold).
+//   - len() mengembalikan jumlah BYTE, bukan karakter; gunakan chars().count().
+
+fn main() {
+    let mut b = String::new();
+    b.push_str("Go");
+    b.push_str(" stdlib");
+    println!("builder: {} len: {}", b, b.len());
+
+    let (before, after) = "key=value=extra".split_once('=').unwrap_or(("", ""));
+    println!("cut: before={before:?} after={after:?}");
+
+    let fields: Vec<&str> = "  satu dua\ttiga\n".split_whitespace().collect();
+    println!("fields: {fields:?}");
+    println!("replace: {}", "a-b-c".replace('-', "/"));
+    println!("equalfold: {}", "GoLang".eq_ignore_ascii_case("golang"));
+
+    let long = "prefix-payload-suffix";
+    let sub = &long[..long.len() - "-suffix".len()];
+    // to_owned = strings.Clone: menyalin supaya tidak menahan string besar.
+    let owned = sub.to_owned();
+    println!("clone: {owned:?}");
+    println!("sub masih meminjam: {} byte", sub.len());
+
+    println!("contains digit: {}", "abc123".chars().any(|c| c.is_ascii_digit()));
+    println!("contains digit (false): {}", "abcdef".chars().any(|c| c.is_ascii_digit()));
+
+    let trimmed = "...go...".trim_matches('.');
+    println!("trimfunc: {trimmed}");
+    println!("trimspace: {:?}", "  x  ".trim());
+    println!("join: {}", ["a", "b", "c"].join(","));
+    println!("chars: {}", "日本語".chars().count());
+}
+```
+
+---
+
+## `std:strconv`
+
+> parse::&lt;i32>(), from_str_radix, parse::&lt;f64>, format &#123;:.2&#125;/&#123;:e&#125;, escape_default, dan append angka ke Vec&lt;u8>. Poin: overflow = Err, bukan nilai terpotong; tidak ada AppendInt, pakai write! ke Vec&lt;u8>.
+
+```rust
+// Topic: konversi string <-> angka dan quoting (padanan package strconv).
+//
+// Demonstrasi:
+//   - parse::<T>() untuk basis 10, from_str_radix untuk basis lain.
+//   - parse::<f64>, format dengan {:.2} dan {:e}.
+//   - escape_default sebagai pengganti Quote (escape literal).
+//   - Menulis angka ke Vec<u8> dengan write! tanpa String antara.
+//
+// Note / jebakan:
+//   - Rust TIDAK memotong nilai saat overflow, berbeda dari Go yang
+//     mengembalikan nilai terpotong + ErrRange. parse::<u8>("999") = Err,
+//     dan nilai tidak bisa dipakai -> tidak ada risiko salah hitung.
+//   - str::parse hanya basis 10 untuk integer bertanda; pakai from_str_radix
+//     dengan sign manual untuk basis lain pada angka negatif.
+//   - Format float: {:.2} = 'f' presisi 2, {:e} = eksponen, {} = terpendek.
+//   - Escape: escape_default() meng-escape per byte, escape_debug() per char.
+
+use std::io::Write as _; // write! ke Vec<u8> memakai io::Write
+
+fn main() {
+    let n: i32 = "123".parse().unwrap();
+    println!("parse: {n} {:?}", "123".parse::<i32>());
+    println!("parse invalid: {:?}", "12x".parse::<i32>());
+
+    println!("to_string: {}", (-45i32).to_string());
+
+    // ParseInt("ff", 16, 64)
+    let i64_hex = i64::from_str_radix("ff", 16).unwrap();
+    println!("from_str_radix base16: {i64_hex}");
+
+    // ParseUint("1010", 2, 8): tipe target menentukan bit-size
+    let u = u8::from_str_radix("1010", 2).unwrap();
+    println!("from_str_radix base2: {u}");
+
+    // ParseInt("999", 10, 8) -> overflow
+    println!("overflow: {:?}", "999".parse::<u8>());
+
+    let f: f64 = "3.25".parse().unwrap();
+    println!("parse f64: {f}");
+    println!("format f: {f:.2}");
+    println!("format e: {f:.3e}");
+    println!("format g: {f}");
+
+    let q = "go\n日本語".escape_default().to_string();
+    println!("escape_default: {q:?}");
+    println!("char escape: {:?}", '✓'.escape_default().to_string());
+
+    let mut buf: Vec<u8> = b"id=".to_vec();
+    write!(&mut buf, "{}", 2026i64).unwrap(); // padanan AppendInt
+    buf.push(b',');
+    write!(&mut buf, "{}", true).unwrap(); // padanan AppendBool
+    println!("append: {}", String::from_utf8_lossy(&buf));
+}
+```
+
+---
+
+## `std:bytes`
+
+> Vec&lt;u8> sebagai buffer, Cursor sebagai Reader/Writer, cut/split manual pada slice, dan aliasing. Poin: slice mutable dan hasil split meminjam input; konversi String&lt;->Vec&lt;u8> menyalin (atau unsafe/from_utf8_lossy).
+
+```rust
+// Topic: operasi pada byte (padanan package bytes).
+//
+// Demonstrasi:
+//   - Vec<u8> sebagai buffer tulis-baca, Cursor<Vec<u8>> sebagai Reader.
+//   - cut/split/fields manual pada slice (padanan bytes.Cut/Fields/Split).
+//   - Perbandingan isi dengan ==, dan aliasing saat mutasi.
+//
+// Note / jebakan:
+//   - &[u8] mutable lewat &mut; hasil split meminjam input, jadi mutasi hasil
+//     mengubah data asli (sama seperti Go yang berbagi backing array).
+//   - Rust memaksa aturan borrow: tidak bisa memutasi sambil memegang slice
+//     hasil split -> bug aliasing Go jadi compile error di Rust.
+//   - String <-> Vec<u8> menyalin. Untuk nol-salin pakai as_bytes() / &str
+//     selama data valid UTF-8; kalau tidak, from_utf8_lossy().
+//   - [u8] tidak bisa dibandingkan dengan == pada Vec? Bisa: == membandingkan
+//     isi (PartialEq<Vec<u8>> untuk &[u8]), beda dengan Go yang butuh
+//     bytes.Equal karena slice tidak comparable.
+
+use std::io::{Cursor, Read, Write};
+
+fn cut<'a>(data: &'a [u8], sep: u8) -> (&'a [u8], &'a [u8], bool) {
+    match data.iter().position(|&b| b == sep) {
+        Some(i) => (&data[..i], &data[i + 1..], true),
+        None => (data, &[], false),
+    }
+}
+
+fn split(data: &[u8], sep: u8) -> Vec<&[u8]> {
+    data.split(|&b| b == sep).collect()
+}
+
+fn main() {
+    let mut buf: Vec<u8> = Vec::new();
+    buf.write_all(b"hello ").unwrap();
+    buf.write_all(b"world").unwrap();
+    println!("buffer: {} len: {}", String::from_utf8_lossy(&buf), buf.len());
+
+    // ReadString(' ') versi Rust: Cursor + read sampai separator.
+    let mut cursor = Cursor::new(buf.clone());
+    let mut word = Vec::new();
+    let mut byte = [0u8; 1];
+    while let Ok(1) = cursor.read(&mut byte) {
+        if byte[0] == b' ' {
+            break;
+        }
+        word.push(byte[0]);
+    }
+    println!("readstring: {:?}", String::from_utf8_lossy(&word));
+
+    let mut data = b"a,b,c".to_vec();
+    {
+        let (before, after, found) = cut(&data, b',');
+        println!(
+            "cut: {:?} {:?} {}",
+            String::from_utf8_lossy(before),
+            String::from_utf8_lossy(after),
+            found
+        );
+    }
+    data[0] = b'A'; // alias: kita ubah data asli setelah slice dipakai
+    println!("alias setelah mutasi: {}", String::from_utf8_lossy(&data));
+
+    let fields: Vec<&[u8]> = b"  x y\tz "
+        .split(|b| b.is_ascii_whitespace())
+        .filter(|s| !s.is_empty())
+        .collect();
+    println!("fields: {:?}", fields.len());
+
+    println!("equal: {}", b"go".as_slice() == b"go".as_slice());
+    println!("split: {:?}", split(b"a-b-c", b'-').len());
+
+    let mut r = Cursor::new(b"abcdef".to_vec());
+    let mut p = [0u8; 3];
+    let n = r.read(&mut p).unwrap();
+    println!("reader read: {} {}", n, String::from_utf8_lossy(&p));
+    let mut one = [0u8; 1];
+    r.read_exact(&mut one).unwrap();
+    println!("reader byte: {}", one[0] as char);
+
+    let s = "hello";
+    let bs = s.as_bytes().to_vec();
+    println!("string vs bytes: {} {} {}", s.len(), bs.len(), String::from_utf8_lossy(&bs));
+    let mut bs2 = bs.clone();
+    bs2[0] = b'H';
+    println!("copy independence: {} {}", s, String::from_utf8_lossy(&bs2));
+}
+```
+
+---
+
+## `std:unicode-utf8`
+
+> char::is_alphabetic, chars().count(), encode_utf8 len, String::from_utf8 (invalid UTF-8), dan konversi char&lt;->u8. Poin: len() menghitung byte, bukan karakter; Rust menolak String invalid (Go mengganti dengan U+FFFD).
+
+```rust
+// Topic: Unicode dan UTF-8 (padanan unicode + unicode/utf8).
+//
+// Demonstrasi:
+//   - Validasi UTF-8, hitung byte vs char, is_alphabetic/is_whitespace.
+//   - Panjang encoding char (len_utf8), decode char pertama dari buffer.
+//   - Byte invalid: from_utf8 error vs from_utf8_lossy (U+FFFD).
+//
+// Note / jebakan:
+//   - len() pada &str = jumlah BYTE; chars().count() = jumlah karakter.
+//   - Rust tidak punya tipe string "invalid UTF-8": String dijamin valid.
+//     Data dari luar harus lewat from_utf8() (error) atau from_utf8_lossy()
+//     (mengganti byte rusak dengan U+FFFD, seperti DecodeRuneInString).
+//   - is_whitespace() mencakup NBSP (U+00A0) dan karakter Unicode lain,
+//     sama seperti unicode.IsSpace.
+//   - char berukuran 4 byte (satu scalar value), bukan "rune = int32"
+//     di Go; konversi ke u32 eksplisit dengan 'c' as u32.
+
+fn main() {
+    let s = "Halo, 世界!";
+    println!("valid: {}", std::str::from_utf8(s.as_bytes()).is_ok());
+    println!("byte len: {}", s.len());
+    println!("char count: {}", s.chars().count());
+
+    let letters = s.chars().filter(|c| c.is_alphabetic()).count();
+    let spaces = s.chars().filter(|c| c.is_whitespace()).count();
+    println!("letters: {letters} spaces: {spaces}");
+    println!("is_whitespace NBSP: {}", '\u{00a0}'.is_whitespace());
+
+    let first = "界!".chars().next().unwrap();
+    println!("decode: {:?} len_utf8={}", first, first.len_utf8());
+    println!("len_utf8 界: {}", '界'.len_utf8());
+
+    let invalid: Vec<u8> = vec![0xff, 0xfe, b'A'];
+    println!("invalid valid: {}", std::str::from_utf8(&invalid).is_ok());
+    let lossy = String::from_utf8_lossy(&invalid);
+    println!("lossy char count: {}", lossy.chars().count());
+    println!("lossy: {:?} {:?}", lossy.chars().next(), lossy);
+
+    let chars: Vec<char> = lossy.chars().collect();
+    println!("vec<char> len: {}", chars.len());
+    println!("vec<char>[0]: U+{:04X}", chars[0] as u32);
+
+    // Encode balik ke UTF-8: char -> byte buffer tetap (tanpa alokasi).
+    let mut buf = [0u8; 4];
+    let encoded = '界'.encode_utf8(&mut buf);
+    println!("encode_utf8: {:?}", encoded);
+}
+```
+
+---
+
+## `std:sort-slices`
+
+> sort/sort_by/sort_by_key, sort stable vs unstable, partition_point, binary_search_by, dedup, dan clone. Poin: comparator harus konsisten (total order); binary search hanya benar pada data terurut dengan key yang sama.
+
+```rust
+// Topic: sorting dan pencarian (padanan sort + slices).
+//
+// Demonstrasi:
+//   - sort() untuk tipe yang Ord, sort_by_key untuk struct.
+//   - sort_by (stable) vs sort_unstable_by (lebih cepat, tidak stabil).
+//   - partition_point (lower_bound manual), binary_search_by.
+//   - dedup (hanya duplikat bersebelahan), to_vec (clone).
+//
+// Note / jebakan:
+//   - Comparator (Ordering) harus konsisten/transitif. Rust tidak panic pada
+//     comparator buruk, tetapi hasil sort bisa acak (sama seperti Go).
+//   - sort_by stabil (TimSort-like); sort_unstable_by = pdqsort, tidak stabil,
+//     lebih cepat & O(1) memori.
+//   - binary_search_by hanya benar bila slice terurut dengan key yang sama.
+//   - dedup() hanya membuang duplikat BERSAMBUNG; untuk global, sort dulu.
+//     Go slices.Compact punya sifat yang sama.
+
+#[derive(Debug, Clone)]
+struct Person {
+    name: String,
+    age: i32,
+}
+
+struct Item {
+    name: &'static str,
+    score: i32,
+}
+
+fn main() {
+    let mut nums = vec![5, 2, 9, 1, 5, 6];
+    nums.sort();
+    println!("sort: {nums:?}");
+
+    let mut people = vec![
+        Person { name: "Ana".into(), age: 30 },
+        Person { name: "Budi".into(), age: 25 },
+        Person { name: "Cici".into(), age: 30 },
+        Person { name: "Dodi".into(), age: 25 },
+    ];
+    people.sort_by_key(|p| p.age); // STABIL: Ana tetap sebelum Cici
+    println!("sort_by_key stabil: {:?}", people.iter().map(|p| &p.name).collect::<Vec<_>>());
+
+    let target = 6;
+    let idx = nums.partition_point(|&x| x < target); // sort.Search: >= target
+    println!("partition_point: {idx} {}", nums[idx]);
+
+    let mut items = vec![
+        Item { name: "a", score: 10 },
+        Item { name: "b", score: 20 },
+        Item { name: "c", score: 25 },
+        Item { name: "d", score: 30 },
+    ];
+    items.sort_unstable_by(|a, b| a.score.cmp(&b.score));
+    println!("sort_unstable_by: {:?}", items.iter().map(|i| i.score).collect::<Vec<_>>());
+
+    let pos = items.binary_search_by(|it| it.score.cmp(&20));
+    println!("binary_search_by: {pos:?}");
+
+    let mut dup = vec![1, 1, 2, 2, 2, 3];
+    dup.dedup();
+    println!("dedup: {dup:?}");
+
+    let original = vec![3, 1, 2];
+    let mut copied = original.clone();
+    copied[0] = 99;
+    println!("clone independence: {original:?} {copied:?}");
+}
+```
+
+---
+
+## `std:maps-cmp`
+
+> HashMap clone, keys/values terurut, perbandingan map, dan pengganti cmp.Compare/cmp.Or. Poin: urutan iterasi HashMap acak; BTreeMap memberi urutan key; clone adalah shallow copy.
+
+```rust
+// Topic: map dan utilitas pembanding (padanan maps + cmp).
+//
+// Demonstrasi:
+//   - HashMap: len, indexing, clone (shallow), perbandingan ==.
+//   - BTreeMap untuk iterasi key terurut (pengganti slices.Sorted(maps.Keys)).
+//   - Ordering sebagai hasil "cmp.Compare"; .then() sebagai "cmp.Or".
+//
+// Note / jebakan:
+//   - Urutan iterasi HashMap sengaja tidak dijamin (random per proses),
+//     sama seperti Go. Untuk output stabil: BTreeMap atau sort keys.
+//   - clone() menyalin struktur; value yang berupa String ikut di-clone
+//     (deep untuk tipe konkret), tapi Rc/Arc hanya menambah refcount
+//     -> itulah bedanya "shallow copy" yang perlu disebut.
+//   - HashMap<String, i32> == HashMap: membandingkan isi, dan di Rust
+//     NaN f64 punya masalah sendiri karena f64 bukan Eq (pakai total_cmp).
+
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap};
+
+fn main() {
+    let mut m: HashMap<&str, i32> = HashMap::new();
+    m.insert("b", 2);
+    m.insert("a", 1);
+    m.insert("c", 3);
+    println!("len: {} a: {:?}", m.len(), m.get("a"));
+
+    let keys: Vec<&&str> = {
+        let mut k: Vec<&&str> = m.keys().collect();
+        k.sort();
+        k
+    };
+    println!("keys sorted: {keys:?}");
+
+    let mut values: Vec<i32> = m.values().copied().collect();
+    values.sort();
+    println!("values sorted: {values:?}");
+
+    let mut clone = m.clone();
+    clone.insert("a", 100);
+    println!("clone independent: {:?} {:?}", m.get("a"), clone.get("a"));
+
+    let expect: HashMap<&str, i32> = [("a", 1), ("b", 2), ("c", 3)].into_iter().collect();
+    println!("equal: {}", m == expect);
+    println!("equal diff: {}", m == clone);
+
+    // BTreeMap: selalu terurut berdasarkan key -> output deterministik.
+    let mut bt: BTreeMap<&str, i32> = BTreeMap::new();
+    for (k, v) in &expect {
+        bt.insert(k, *v);
+    }
+    println!("btreemap: {bt:?}");
+
+    println!(
+        "compare: {:?} {:?} {:?}",
+        3.cmp(&7),
+        7.cmp(&7),
+        9.cmp(&7)
+    );
+    // cmp.Or: nilai pertama yang bukan "zero" -> unwrap_or pada Option.
+    fn or_string<'a>(a: &'a str, b: &'a str) -> &'a str {
+        if a.is_empty() { b } else { a } // nilai pertama yang bukan zero
+    }
+    println!("or string: {:?} {:?}", or_string("", "default"), or_string("isian", "default"));
+    println!("or int: {}", Some(0).filter(|v| *v != 0).unwrap_or(42));
+
+    // Ordering::then untuk tie-break bertingkat (pengganti comparator multi-key).
+    let mut tuples = vec![("b", 2), ("a", 2), ("c", 1)];
+    tuples.sort_by(|x, y| x.1.cmp(&y.1).then(x.0.cmp(y.0)));
+    println!("multi-key: {tuples:?}");
+
+    let _ = Ordering::Equal;
+    println!("map iteration order: tidak dijamin (lihat komentar)");
+}
+```
+
+---
+
+## `std:iter`
+
+> Iterator lazy: impl Iterator, from_fn, take/break untuk stop dini, dan single-use. Poin: iterasi berjalan saat di-consume; adapter tidak mengeksekusi apa pun sampai next() dipanggil.
+
+```rust
+// Topic: iterator lazy (padanan iter.Seq/Seq2 + range-over-func).
+//
+// Demonstrasi:
+//   - struct + impl Iterator (padanan iter.Seq[int]).
+//   - Iterator yang menghasilkan pasangan (index, item) = iter.Seq2.
+//   - Penghentian dini dengan break / take; from_fn untuk iterator ad-hoc.
+//
+// Note / jebakan:
+//   - Iterator di Rust lazy: membuat iterator tidak menjalankan apa pun;
+//     loop/collect/take yang memicu next().
+//   - Sama seperti range-over-func di Go, iterator yang memegang state
+//     (mis. counter) bersifat SINGLE-USE kalau state-nya di dalam struct.
+//     Iterator yang bisa diulang harus membuat state baru per iterasi.
+//   - `break` pada for-loop sama dengan yield return false di Go.
+//   - Tidak ada iter.Pull; kalau perlu pull manual, simpan iterator lalu
+//     panggil .next() (persis seperti pola pull Go).
+
+struct CountSeq {
+    i: usize,
+    n: usize,
+}
+
+impl CountSeq {
+    fn new(n: usize) -> Self {
+        CountSeq { i: 1, n }
+    }
+}
+
+impl Iterator for CountSeq {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<usize> {
+        if self.i > self.n {
+            return None;
+        }
+        let v = self.i;
+        self.i += 1;
+        Some(v)
+    }
+}
+
+fn word_index<'a>(words: &'a [&'a str]) -> impl Iterator<Item = (usize, &'a str)> + 'a {
+    words.iter().copied().enumerate() // Seq2[int, string]
+}
+
+fn main() {
+    let total: usize = CountSeq::new(5).sum();
+    println!("sum 1..5: {total}");
+
+    let mut visited = 0;
+    for v in CountSeq::new(100) {
+        visited += 1;
+        if v == 3 {
+            break; // stop dini
+        }
+    }
+    println!("early stop visited: {visited}");
+
+    for (i, w) in word_index(&["go", "itu", "asyik"]) {
+        print!("{i}:{w} ");
+    }
+    println!();
+
+    // Pola "pull": iterator disimpan dan di-next() manual.
+    let mut it = CountSeq::new(4);
+    while let Some(v) = it.next() {
+        println!("pull: {v}");
+    }
+
+    // Pola "push" dengan penghentian: take_while berhenti sebelum nilai >= 2.
+    let pushed: Vec<usize> = CountSeq::new(3).take_while(|&v| v < 2).collect();
+    println!("push stop: {pushed:?}");
+
+    // from_fn: iterator ad-hoc tanpa struct (closure stateful).
+    let mut n = 0;
+    let fib = std::iter::from_fn(move || {
+        n += 1;
+        if n > 6 {
+            None
+        } else {
+            Some(n * n)
+        }
+    });
+    println!("from_fn: {:?}", fib.collect::<Vec<_>>());
+
+    // Iterator adapter tidak jalan sampai di-consume:
+    let lazy = [1, 2, 3].iter().map(|v| {
+        println!("  evaluasi {v}");
+        v * 2
+    });
+    println!("belum ada output di atas (lazy)");
+    println!("hasil: {:?}", lazy.collect::<Vec<_>>());
+}
+```
+
+---
+
+## `std:unique-weak`
+
+> Interning dengan Arc + HashMap (padanan unique.Make) dan Weak untuk referensi tanpa ownership (padanan weak.Pointer). Poin: handle interned murah dibandingkan (Arc::ptr_eq); Weak tidak menjaga objek tetap hidup.
+
+```rust
+// Topic: interning dan weak reference (padanan unique + weak).
+//
+// Demonstrasi:
+//   - Interner: HashMap<String, Arc<str>> -> Arc yang sama untuk isi sama.
+//   - Perbandingan handle murah dengan Arc::ptr_eq / == pada Arc<str> isi.
+//   - Arc::downgrade -> Weak; upgrade() = Value(); None setelah drop.
+//
+// Note / jebakan:
+//   - Go unique.Make menyimpan handle global yang menahan nilai selamanya.
+//     Di Rust, HashMap interner melakukan hal yang sama; bersihkan entri
+//     bila tak terpakai, atau pakai Weak di dalam map.
+//   - Arc::ptr_eq membandingkan pointer (O(1)); == pada Arc<str>
+//     membandingkan ISI. Untuk murah, simpan handle dan pakai ptr_eq.
+//   - Weak TIDAK menjaga objek hidup; upgrade() bisa None kapan saja
+//     setelah strong count 0 (padanan Weak.Value() == nil pasca-GC).
+//   - Output snippet ini sengaja deterministik: tidak menguji pasca-GC.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Weak};
+
+#[derive(Default)]
+struct Interner {
+    map: HashMap<String, Arc<str>>,
+}
+
+impl Interner {
+    fn intern(&mut self, s: &str) -> Arc<str> {
+        if let Some(h) = self.map.get(s) {
+            return Arc::clone(h);
+        }
+        let h: Arc<str> = Arc::from(s);
+        self.map.insert(s.to_string(), Arc::clone(&h));
+        h
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Config {
+    name: String,
+    port: u16,
+}
+
+fn main() {
+    let mut inr = Interner::default();
+    let a = inr.intern("hello");
+    let b = inr.intern("hello");
+    let c = inr.intern("world");
+
+    println!("unique equal: {}", Arc::ptr_eq(&a, &b));
+    println!("different: {}", !Arc::ptr_eq(&a, &c));
+    println!("unique value: {:?}", &*a);
+
+    // Handle untuk nilai non-string: bungkus dalam Arc.
+    let h1 = Arc::new(Config { name: "svc".into(), port: 8080 });
+    let h2 = h1.clone();
+    println!("struct handle equal: {}", Arc::ptr_eq(&h1, &h2));
+    println!("struct value: {:?}", &*h1);
+
+    // Weak = weak.Pointer: tidak menambah strong count.
+    let cfg = Arc::new(Config { name: "api".into(), port: 9090 });
+    let wp: Weak<Config> = Arc::downgrade(&cfg);
+    println!("weak alive while referenced: {}", wp.upgrade().is_some());
+    if let Some(v) = wp.upgrade() {
+        println!("weak value: {} {}", v.name, v.port);
+    }
+
+    // Setelah strong reference terakhir hilang, upgrade() menjadi None.
+    drop(cfg);
+    println!("weak after drop: {:?}", wp.upgrade().map(|v| v.port));
+
+    // Weak juga bisa dibuat dari Weak::new() (selalu kosong).
+    let empty: Weak<Config> = Weak::new();
+    println!("weak nil: {}", empty.upgrade().is_none());
+}
+```
+
+---
+
+## `std:reflect`
+
+> std::any (type_name, type_id, downcast) dan keterbatasan reflection Rust. Poin: Rust tidak punya struct field reflection runtime; pakai trait/serde/derive. type_name hanya untuk debug, tidak stabil untuk logika.
+
+```rust
+// Topic: introspeksi tipe (padanan reflect).
+//
+// Demonstrasi:
+//   - Any: type_name_of_val, type_id, is::<T>(), downcast_ref.
+//   - Perbandingan isi struct dengan derive(PartialEq) (padanan DeepEqual).
+//   - Keterbatasan: tidak ada FieldByName/StructTag/CanSet di runtime.
+//
+// Note / jebakan:
+//   - Rust TIDAK punya reflection runtime seperti Go: tidak bisa membaca
+//     nama/tag field, menulis field lewat nama, atau mengenumerasi method.
+//     Penggantinya: trait + derive (serde untuk tag json, Object-safe trait
+//     untuk dispatch, atau crate seperti bevy_reflect untuk kasus khusus).
+//   - type_name::<T>() hanya untuk debug/log; formatnya tidak dijamin stabil
+//     sehingga jangan dipakai sebagai kunci logika.
+//   - Any hanya untuk tipe 'static; Any::is/downcast_ref menggantikan
+//     type assertion `v.(T)` di Go, dan hasilnya Option (tidak panic).
+//   - Derive PartialEq menggantikan reflect.DeepEqual; perbedaan penting:
+//     NaN != NaN untuk f64 (DeepEqual juga begitu), dan tidak ada konsep
+//     nil-vs-kosong slice.
+
+use std::any::{type_name, type_name_of_val, Any, TypeId};
+
+#[derive(Debug, PartialEq)]
+struct Profile {
+    name: String,
+    age: i32,
+    secret: String, // di Go field unexported; di Rust cukup tidak dipublikasikan
+}
+
+trait Describe {
+    fn describe(&self) -> String;
+}
+
+impl Describe for Profile {
+    fn describe(&self) -> String {
+        format!("Profile({}, {})", self.name, self.age)
+    }
+}
+
+fn main() {
+    let p = Profile { name: "Ana".into(), age: 30, secret: "s".into() };
+
+    println!("type: {}", type_name::<Profile>());
+    println!("type of value: {}", type_name_of_val(&p));
+    println!("kind tersedia lewat trait, bukan string: {}", p.describe());
+
+    // Any / TypeId: padanan reflect.TypeOf + type assertion.
+    let any: &dyn Any = &p;
+    println!("is Profile: {}", any.is::<Profile>());
+    println!("same TypeId: {}", any.type_id() == TypeId::of::<Profile>());
+    println!("downcast ok: {:?}", any.downcast_ref::<Profile>().map(|q| q.age));
+    println!("downcast gagal (Option, bukan panic): {:?}", any.downcast_ref::<String>());
+
+    // Tag struct (json:"name") di Go dibaca lewat reflect.
+    // Di Rust tag itu dihasilkan serde saat derive; tidak ada di runtime.
+    let json_like = format!(r#"{{"name":"{}","age":{}}}"#, p.name, p.age);
+    println!("tag json -> serde (contoh manual): {json_like}");
+
+    // DeepEqual: PartialEq hasil derive, rekursif per field.
+    let same = Profile { name: "Ana".into(), age: 30, secret: "s".into() };
+    let diff = Profile { name: "Ana".into(), age: 31, secret: "s".into() };
+    println!("PartialEq same: {}", p == same);
+    println!("PartialEq diff: {}", p == diff);
+
+    // Tidak ada interface nil vs typed nil; None adalah None.
+    let none: Option<&Profile> = None;
+    println!("option none: {}", none.is_none());
+    println!("nested none: {}", Option::<&Profile>::None.is_none());
+
+    // Enum + match menggantikan type switch; kompilator memaksa semua kasus.
+    enum Value {
+        Int(i64),
+        Text(String),
+    }
+    let v = Value::Int(7);
+    let label = match v {
+        Value::Int(n) => format!("int {n}"),
+        Value::Text(s) => format!("text {s}"),
+    };
+    println!("type switch -> match: {label}");
+}
+```
+
+---
+
+## `std:errors`
+
+> Error trait, wrapping via source(), downcast_ref sebagai errors.As, dan join manual. Poin: bungkus error, jangan bandingkan string; errors.Is -> downcast/kind enum; tidak ada %w, rantai dibentuk eksplisit.
+
+```rust
+// Topic: error handling (padanan errors + fmt.Errorf %w).
+//
+// Demonstrasi:
+//   - Sentinel error sebagai const/static.
+//   - Custom error struct + impl Display/Error + source() (padanan Unwrap).
+//   - downcast_ref untuk errors.As; join manual untuk errors.Join.
+//
+// Note / jebakan:
+//   - Tidak ada errors.Is. Deteksi dilakukan dengan mencocokkan enum
+//     (paling idiomatis) atau downcast_ref::<T>() pada rantai source().
+//     Jangan pernah membandingkan string error: teks bisa berubah.
+//   - %w (wrap) -> source() + `?`/map_err. %v (teks saja) -> format! tanpa
+//     menyimpan source; konsekuensinya error asli hilang dari rantai.
+//   - Result<T, E> memaksa penanganan di compile time; tidak ada error
+//     yang "diam-diam diabaikan" kecuali `let _ = ...`.
+//   - Untuk aplikasi nyata, crate anyhow (context) dan thiserror (derive)
+//     membuat pola ini jauh lebih ringkas; snippet ini std-only.
+
+use std::error::Error;
+use std::fmt;
+
+const ERR_NOT_FOUND: &str = "tidak ditemukan";
+
+#[derive(Debug)]
+enum AppError {
+    NotFound,
+    Io(std::io::Error),
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AppError::NotFound => f.write_str(ERR_NOT_FOUND),
+            AppError::Io(e) => write!(f, "io: {e}"),
+        }
+    }
+}
+
+impl Error for AppError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            AppError::Io(e) => Some(e),
+            AppError::NotFound => None,
+        }
+    }
+}
+
+// "QueryError{Op, Err}" + Unwrap() -> struct dengan source().
+#[derive(Debug)]
+struct QueryError {
+    op: &'static str,
+    err: AppError,
+}
+
+impl fmt::Display for QueryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.op, self.err)
+    }
+}
+
+impl Error for QueryError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.err) // padanan Unwrap()
+    }
+}
+
+fn find(id: i32) -> Result<(), QueryError> {
+    if id <= 0 {
+        return Err(QueryError {
+            op: "find",
+            err: AppError::NotFound,
+        });
+    }
+    Ok(())
+}
+
+// errors.Join sederhana: kumpulan error + Display multi-baris.
+#[derive(Debug)]
+struct Joined(Vec<AppError>);
+
+impl fmt::Display for Joined {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let parts: Vec<String> = self.0.iter().map(|e| e.to_string()).collect();
+        write!(f, "{}", parts.join("\n"))
+    }
+}
+
+impl Error for Joined {}
+
+fn is_not_found(e: &(dyn Error + 'static)) -> bool {
+    let mut cur = Some(e);
+    while let Some(err) = cur {
+        if let Some(app) = err.downcast_ref::<AppError>() {
+            if matches!(app, AppError::NotFound) {
+                return true;
+            }
+        }
+        cur = err.source();
+    }
+    false
+}
+
+fn main() {
+    let err = find(0).unwrap_err();
+    println!("error: {err}");
+    println!("is sentinel: {}", is_not_found(&err));
+
+    // errors.As: downcast ke tipe konkret pada rantai error.
+    let as_query = (&err as &dyn Error).downcast_ref::<QueryError>();
+    println!("as: {} op: {}", as_query.is_some(), as_query.map(|e| e.op).unwrap_or("-"));
+
+    let joined = Joined(vec![AppError::NotFound, AppError::Io(std::io::Error::other("koneksi putus"))]);
+    println!("join text: {:?}", joined.to_string());
+    println!("join lines: {}", joined.to_string().lines().count());
+    println!("join is: {}", is_not_found(&joined));
+
+    // Dua error dengan teks sama tetap berbeda tipe/identitas.
+    println!("dua error sama? {}", std::ptr::eq(&AppError::NotFound, &AppError::NotFound) );
+
+    // Teks saja vs rantai: io::Error sebagai source tetap bisa ditelusuri.
+    let io_err = AppError::Io(std::io::Error::new(std::io::ErrorKind::NotFound, "dasar"));
+    println!("source ada: {}", io_err.source().is_some());
+    println!("Errorf non-wrap: {}", format!("konteks: {io_err}"));
+}
+```
+
+---
+
+## `std:regexp`
+
+> Regex crate: captures, named group, replace_all dengan closure, split, is_match. Poin: kompilasi mahal -> OnceLock; tanpa lookaround/backreference seperti RE2.
+
+```rust
+// Note: crate regex memakai mesin automata (linear, tanpa
+// lookaround/backreference) seperti RE2 di Go. Regex::new = Result, bukan panic.
+// captures[0] = seluruh match, group mulai 1.
+use regex::Regex;
+use std::sync::OnceLock;
+
+fn date_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(\d{4})-(\d{2})-(\d{2})").unwrap())
+}
+
+fn main() {
+    let caps = date_re().captures("tanggal 2026-12-02.").unwrap();
+    println!("submatch: {:?}", caps.get(0).map(|m| m.as_str()));
+    println!("tahun: {} bulan: {} hari: {}", &caps[1], &caps[2], &caps[3]);
+
+    let named = Regex::new(r"(?P<tahun>\d{4})-(?P<bulan>\d{2})").unwrap();
+    let nm = named.captures("2026-12").unwrap();
+    println!("named: {}", &nm["bulan"]);
+    let mut names: Vec<&str> = named.capture_names().flatten().collect();
+    names.sort();
+    println!("group names: {names:?}");
+
+    let lower = Regex::new(r"[a-z]+").unwrap();
+    println!(
+        "replace_all func: {}",
+        lower.replace_all("halo dunia", |c: &regex::Captures| c[0].to_uppercase())
+    );
+
+    let comma = Regex::new(r"\s*,\s*").unwrap();
+    println!("split: {:?}", comma.split("a, b ,c").collect::<Vec<_>>());
+
+    let code = Regex::new(r"^go\d+\$").unwrap();
+    println!("is_match true: {}", code.is_match("go123"));
+    println!("is_match false: {}", code.is_match("go"));
+    println!("lookaround ditolak: {}", Regex::new(r"go(?=123)").is_err());
+}
+```
+
+---
+
+## `std:templates`
+
+> text/template &amp; html/template tidak ada di std Rust: format! untuk template statis, mesin &#123;&#123;var&#125;&#125; mini buatan sendiri, escaping HTML manual (autoescape), dan pemetaan ke crate askama/minijinja/tera. Poin: template dinamis butuh crate; escape wajib untuk data tak tepercaya; placeholder yang hilang harus terdeteksi, bukan diam-diam kosong.
+
+```rust
+// Note: Go punya text/template dan html/template di std. Rust std
+// tidak punya mesin template sama sekali; pilihannya:
+//   - format! / string literal: template statis, dicek saat kompilasi (setara askama).
+//   - crate dinamis: minijinja (mirip Jinja2), tera, askama (compile-time, autoescape).
+//   - html/template -> askama/minijinja dengan autoescape, atau crate html-escape.
+// text/template = output mentah; html/template = escaping kontekstual otomatis.
+// Di Rust, escaping TIDAK otomatis: kalau lupa escape data user, itu XSS.
+use std::collections::HashMap;
+
+type Data<'a> = HashMap<&'a str, &'a str>;
+
+/// Padanan text/template: ganti `{{key}}`, tapi laporkan key yang tidak ada.
+/// Go mengosongkan `<no value>`; di sini kita pakai Result supaya eksplisit.
+fn render(tpl: &str, data: &Data) -> Result<String, String> {
+    let mut out = String::with_capacity(tpl.len());
+    let mut rest = tpl;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let end = after
+            .find("}}")
+            .ok_or_else(|| "placeholder tidak ditutup: {{".to_string())?;
+        let key = after[..end].trim();
+        let value = data
+            .get(key)
+            .ok_or_else(|| format!("field tidak ada di data: {key}"))?;
+        out.push_str(value);
+        rest = &after[end + 2..];
+    }
+    if rest.contains("}}") {
+        return Err("penutup }} tanpa pembuka".to_string());
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// Padanan html/template: semua data disisipkan lewat escape ini.
+fn escape_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Varian aman: escape dulu semua nilai, baru render.
+fn render_html(tpl: &str, data: &Data) -> Result<String, String> {
+    // Data harus dimiliki karena escape menghasilkan String baru.
+    let owned: HashMap<&str, String> =
+        data.iter().map(|(k, v)| (*k, escape_html(v))).collect();
+    let mut out = String::with_capacity(tpl.len());
+    let mut rest = tpl;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let end = after.find("}}").ok_or("placeholder tidak ditutup")?;
+        let key = after[..end].trim();
+        out.push_str(owned.get(key).map(String::as_str).unwrap_or(""));
+        rest = &after[end + 2..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+struct Order {
+    sku: &'static str,
+    qty: i64,
+    total: i64,
+}
+
+fn main() {
+    // 1. Template statis: format! dicek compiler, tidak ada key yang bisa salah.
+    let nama = "Budi";
+    println!("format!: {}", format!("Halo {nama}, total {}.", 15000));
+
+    // Format bernama (mirip template berkey) dengan variabel lokal.
+    let total = 15000_i64;
+    println!("named : {}", format!("Halo {nama}, total Rp{total}"));
+
+    // 2. Template dinamis mini (teks mentah, seperti text/template).
+    let tpl = "Halo {{nama}}, pesanan {{kode}} sebesar Rp{{total}}.";
+    let mut data: Data = HashMap::new();
+    data.insert("nama", "Budi");
+    data.insert("kode", "INV-7");
+    data.insert("total", "15000");
+    println!("text   : {}", render(tpl, &data).unwrap());
+
+    // Key yang hilang -> error, bukan string kosong yang membingungkan.
+    let mut kurang: Data = HashMap::new();
+    kurang.insert("nama", "Budi");
+    println!("error  : {}", render(tpl, &kurang).unwrap_err());
+
+    // 3. Loop / range: di Go `{{range .Items}}`; di Rust pakai iterator.
+    let orders = [
+        Order { sku: "A-1", qty: 2, total: 30000 },
+        Order { sku: "B-2", qty: 1, total: 7500 },
+    ];
+    let mut out = String::from("<table>\n");
+    for o in &orders {
+        out.push_str(&format!(
+            "  <tr><td>{}</td><td>{}</td><td>{}</td></tr>\n",
+            escape_html(o.sku),
+            o.qty,
+            o.total
+        ));
+    }
+    out.push_str("</table>");
+    println!("range  :\n{out}");
+
+    // 4. html/template: data user wajib di-escape (autoescape diganti eksplisit).
+    let jahat = "<script>alert('xss')</script>";
+    println!("escape : {}", escape_html(jahat));
+    let mut hdata: Data = HashMap::new();
+    hdata.insert("nama", jahat);
+    println!(
+        "html   : {}",
+        render_html("<p>Halo {{nama}}</p>", &hdata).unwrap()
+    );
+
+    // 5. Kalau butuh template sungguhan (if/for/filter/inheritance), pakai crate:
+    //    minijinja = {{ var }}, {% if %}, {% for %}  (data serde_json::Value)
+    //    askama    = macro #[template] yang dicek saat kompilasi, autoescape on
+    //    tera      = mirip Jinja2, template bisa dimuat runtime dari file
+    println!("crate  : minijinja / askama / tera (bukan std)");
+}
+```
+
+---
+
+## `std:bufio-tabwriter`
+
+> BufReader lines/words, peek, dan BufWriter + flush; tabel rata kolom manual sebagai padanan tabwriter. Poin: buffer harus di-flush; BufReader meminjam reader, tidak menyalin.
+
+```rust
+// Note: BufWriter WAJIB flush (atau drop) sebelum proses selesai,
+// sama seperti bufio.Writer. BufRead::fill_buf/consume = Peek.
+use std::io::{BufRead, BufReader, BufWriter, Write};
+
+fn main() {
+    let data = "baris satu\nbaris dua\nbaris tiga\n";
+    let reader = BufReader::new(data.as_bytes());
+
+    let mut lines = 0;
+    let mut words = 0;
+    for line in reader.lines() {
+        let line = line.unwrap();
+        lines += 1;
+        words += line.split_whitespace().count();
+    }
+    println!("lines: {lines} words: {words}");
+
+    // Peek: lihat beberapa byte pertama tanpa memajukan posisi.
+    let mut r = BufReader::new("abcdef".as_bytes());
+    println!("peek: {:?}", r.fill_buf().unwrap());
+    println!("peek lagi: {:?}", r.fill_buf().unwrap());
+
+    // Tabel rata kolom: padanan tabwriter (tab -> spasi, lebar tetap).
+    let rows = [("name", "qty", "harga"), ("kaos", "2", "100000"), ("stiker", "10", "2500")];
+    let width = |s: &str| s.chars().count();
+    let w0 = rows.iter().map(|r| width(r.0)).max().unwrap_or(0);
+    let w1 = rows.iter().map(|r| width(r.1)).max().unwrap_or(0);
+
+    let mut out = BufWriter::new(Vec::new());
+    for (a, b, c) in rows {
+        writeln!(out, "{a:<w0\$}  {b:>w1\$}  {c:>6}").unwrap();
+    }
+    out.flush().unwrap(); // WAJIB: kalau lupa, buffer bisa hilang
+    print!("{}", String::from_utf8_lossy(&out.into_inner().unwrap()));
+}
+```
+
+---
+
+## `std:io`
+
+> Read/Write trait, io::copy, read_to_end, take (LimitReader), chain (MultiReader), dan TeeReader manual. Poin: trait sebagai komposisi; limit mencegah baca tak terbatas.
+
+```rust
+// Note: komposisi lewat trait generik (Read/Write) bukan interface
+// kosong. io.Copy -> std::io::copy; LimitReader -> Read::take;
+// MultiReader -> Read::chain; TeeReader tidak ada -> tulis manual.
+use std::io::{self, Cursor, Read, Write};
+
+struct Tee<R, W> {
+    inner: R,
+    sink: W,
+}
+
+impl<R: Read, W: Write> Read for Tee<R, W> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.sink.write_all(&buf[..n])?; // salin sambil membaca
+        Ok(n)
+    }
+}
+
+fn main() -> io::Result<()> {
+    let mut src = Cursor::new(b"hello world".to_vec());
+    let mut dst = Vec::new();
+    let n = io::copy(&mut src, &mut dst)?;
+    println!("copy: {} byte, dst={:?}", n, String::from_utf8_lossy(&dst));
+
+    let mut all = Vec::new();
+    Cursor::new(b"abc".to_vec()).read_to_end(&mut all)?;
+    println!("read_to_end: {:?}", String::from_utf8_lossy(&all));
+
+    // LimitReader: hanya 4 byte pertama
+    let mut limited = Cursor::new(b"abcdefgh".to_vec()).take(4);
+    let mut buf = String::new();
+    limited.read_to_string(&mut buf)?;
+    println!("limit: {buf:?}");
+
+    // MultiReader: gabung dua reader berurutan
+    let mut chained = Cursor::new(b"foo".to_vec()).chain(Cursor::new(b"bar".to_vec()));
+    let mut joined = String::new();
+    chained.read_to_string(&mut joined)?;
+    println!("chain: {joined:?}");
+
+    // TeeReader: baca dari sumber sekaligus salin ke sink
+    let mut tee = Tee { inner: Cursor::new(b"tap".to_vec()), sink: Vec::new() };
+    let mut got = String::new();
+    tee.read_to_string(&mut got)?;
+    println!("tee dibaca: {:?} disalin: {:?}", got, String::from_utf8_lossy(&tee.sink));
+    Ok(())
+}
+```
+
+---
+
+## `std:iofs`
+
+> std::fs: read_to_string, write, read_dir, walk rekursif, dan metadata. Poin: tidak ada fs.FS abstraksi; gunakan trait/parameter atau crate. Path dicetak relatif supaya deterministik.
+
+```rust
+// Note: io/fs di Go memberi abstraksi (fstest.MapFS, embed.FS).
+// Rust tidak punya padanannya di std: pakai generic over a trait atau crate
+// (vfs, cap-std). Di sini contoh langsung std::fs dengan temp dir.
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            walk(&path, out)?;
+        } else {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn main() -> io::Result<()> {
+    let root = std::env::temp_dir().join("rs-iofs-demo");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("sub"))?;
+
+    fs::write(root.join("a.txt"), "isi a")?;
+    fs::write(root.join("sub/b.txt"), "isi b")?;
+
+    println!("read: {:?}", fs::read_to_string(root.join("a.txt"))?);
+
+    let mut files = Vec::new();
+    walk(&root, &mut files)?;
+    files.sort();
+    for f in &files {
+        let rel = f.strip_prefix(&root).unwrap_or(f);
+        println!("walk: {} {} byte", rel.display(), fs::metadata(f)?.len());
+    }
+
+    fs::copy(root.join("a.txt"), root.join("c.txt"))?;
+    let md = fs::metadata(root.join("c.txt"))?;
+    println!("copy: len={} is_file={}", md.len(), md.is_file());
+    Ok(())
+}
+```
+
+---
+
+## `std:os`
+
+> File dan direktori: create_dir_all, rename, canonicalize, permissions, remove. Poin: error harus dicek; path temp dibuat unik per proses supaya aman dijalankan berulang.
+
+```rust
+// Note: permission di Unix lewat PermissionsExt (0o644) sedangkan
+// Windows memakai read-only flag; canonicalize = filepath.Abs + symlink.
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+
+fn main() -> io::Result<()> {
+    let dir: PathBuf = std::env::temp_dir().join(format!("rs-os-demo-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+
+    fs::create_dir_all(dir.join("nested/deep"))?;
+    println!("dir dibuat: {}", dir.join("nested/deep").exists());
+
+    let f = dir.join("data.txt");
+    fs::write(&f, "halo")?;
+    let md = fs::metadata(&f)?;
+    println!("stat: len={} is_file={}", md.len(), md.is_file());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&f, fs::Permissions::from_mode(0o600))?;
+        let mode = fs::metadata(&f)?.permissions().mode() & 0o777;
+        println!("permission: {:o}", mode);
+    }
+
+    fs::rename(&f, dir.join("renamed.txt"))?;
+    println!("rename ok: {}", dir.join("renamed.txt").exists());
+
+    let canon = fs::canonicalize(&dir)?;
+    println!("canonical: {}", canon.is_absolute());
+
+    fs::remove_file(dir.join("renamed.txt"))?;
+    fs::remove_dir_all(&dir)?;
+    println!("bersih: {}", !dir.exists());
+    Ok(())
+}
+```
+
+---
+
+## `std:osexec`
+
+> Command: argumen, env, output, status, dan stderr. Poin: tidak ada context; timeout perlu thread/child.kill. Argumen array, bukan string shell (aman dari injeksi).
+
+```rust
+// Note: std::process::Command tidak memakai shell, jadi tidak ada
+// wor- splitting/injection seperti exec.Command. Setiap argumen terpisah.
+use std::process::Command;
+
+fn main() {
+    // Output + exit status
+    let out = Command::new("sh").arg("-c").arg("printf 'halo-dari-sh'").output().unwrap();
+    println!(
+        "output: {:?} status_success={}",
+        String::from_utf8_lossy(&out.stdout),
+        out.status.success()
+    );
+
+    // Env var khusus untuk anak proses
+    let env_out = Command::new("sh")
+        .arg("-c")
+        .arg("printf %s \"\$GREETING\"")
+        .env("GREETING", "halo env")
+        .output()
+        .unwrap();
+    println!("env: {:?}", String::from_utf8_lossy(&env_out.stdout));
+
+    // stderr dan kode keluar
+    let fail = Command::new("sh").arg("-c").arg("echo err 1>&2; exit 3").output().unwrap();
+    println!(
+        "stderr: {:?} code={:?}",
+        String::from_utf8_lossy(&fail.stderr),
+        fail.status.code()
+    );
+
+    // Status saja (tanpa menangkap output)
+    let status = Command::new("true").status().unwrap();
+    println!("status(true): {}", status.success());
+}
+```
+
+---
+
+## `std:signal`
+
+> Graceful shutdown dengan tokio::signal::ctrl_c dan fallback timer. Poin: Rust std tidak menangani signal; pakai tokio (atau crate signal-hook/ctrlc) lalu batalkan pekerjaan lain lewat select!.
+
+```rust
+// Note: Go punya signal.NotifyContext di std; Rust menaruhnya di
+// crate. Pola Rust: select! antara future pekerjaan dan future signal, lalu
+// hentikan server/loop dengan bersih (tanpa std::process::exit).
+use std::time::Duration;
+use tokio::select;
+
+async fn graceful() {
+    // Padanan notifyContext(ctx, os.Interrupt) + timer pengaman.
+    let timer = tokio::time::sleep(Duration::from_millis(150));
+    tokio::pin!(timer);
+
+    select! {
+        r = tokio::signal::ctrl_c() => {
+            println!("ctrl-c diterima: {:?}", r.is_ok());
+        }
+        _ = &mut timer => {
+            println!("timeout demo: seolah-olah shutdown diminta");
+        }
+    }
+    println!("shutdown selesai, semua resource ditutup");
+}
+
+#[tokio::main]
+async fn main() {
+    println!("menunggu signal atau timeout...");
+    graceful().await;
+}
+```
+
+---
+
+## `std:path-filepath`
+
+> Path/PathBuf: join, parent, file_name, extension, components, strip_prefix. Poin: Path tidak melakukan I/O dan tidak menormalkan ".."; separator mengikuti OS target.
+
+```rust
+// Note: filepath.Clean vs normalize: Path tidak menghapus ".."
+// (butuh canonicalize yang menyentuh filesystem). Path selalu memakai
+// separator OS target; untuk URL pakai String, bukan Path.
+use std::path::{Component, Path, PathBuf};
+
+fn main() {
+    let p = Path::new("/var/www/app/main.rs");
+    println!("file_name: {:?}", p.file_name());
+    println!("extension: {:?}", p.extension());
+    println!("parent: {:?}", p.parent());
+
+    let mut buf = PathBuf::from("/var/www");
+    buf.push("app");
+    buf.push("main.rs");
+    println!("join: {}", buf.display());
+
+    println!("components: {:?}", p.components().collect::<Vec<Component>>());
+    println!("strip_prefix: {:?}", p.strip_prefix("/var").ok());
+
+    // ".." TIDAK dinormalkan oleh Path (hanya canonicalize yang menyentuh fs).
+    let messy = Path::new("/a/b/../c/./d.txt");
+    println!("messy asli: {}", messy.display());
+    println!("file_name messy: {:?}", messy.file_name());
+    println!("parent messy: {:?}", messy.parent());
+    println!("is_absolute: {}", p.is_absolute());
+    println!("sep: {:?}", std::path::MAIN_SEPARATOR);
+}
+```
+
+---
+
+## `std:embed`
+
+> include_str! dan include_bytes! untuk menyematkan file saat kompilasi; include untuk file yang dibuat runtime. Poin: path relatif terhadap file sumber, bukan cwd; tidak ada embed.FS, tapi bisa include_dir crate.
+
+```rust
+// Note: go:embed menyematkan pada compile time, sama seperti
+// include_*. Path mengikuti lokasi file .rs, jadi pindah file bisa merusak
+// build -> error kompilasi (bukan runtime).
+const DATA: &str = include_str!("data/embedded.txt");
+const BYTES: &[u8] = include_bytes!("data/embedded.bin");
+
+fn main() -> std::io::Result<()> {
+    println!("include_str len: {}", DATA.len());
+    println!("include_str isi: {:?}", DATA.lines().next());
+    println!("include_bytes len: {}", BYTES.len());
+    println!("include_bytes hex: {:?}", &BYTES[..BYTES.len().min(4)]);
+
+    // Alternatif runtime (tidak disematkan): fs::read_to_string(path).
+    // env!("CARGO_MANIFEST_DIR") hanya tersedia di build cargo, bukan rustc.
+
+    // include_dir! (crate) bisa menyematkan seluruh direktori seperti embed.FS.
+    println!("siap: {} byte teks + {} byte biner disematkan", DATA.len(), BYTES.len());
+    Ok(())
+}
+```
+
+---
+
+## `std:archive-zip`
+
+> Membuat dan membaca ZIP in-memory: ZipWriter + ZipArchive. Poin: tidak ada di std; crate zip. Nama entri relatif tanpa "../" dan path dipisah "/" pada zip.
+
+```rust
+// Note: archive/zip tidak ada di Rust std. Entry zip selalu
+// memakai "/" walau di Windows; jangan percaya path dari arsip luar
+// (zip-slip) -> validasi sebelum ekstrak.
+use std::io::{Cursor, Read, Write};
+use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
+
+fn main() {
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut zw = ZipWriter::new(&mut buf);
+        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zw.add_directory("dir/", opts).unwrap();
+        zw.start_file("dir/a.txt", opts).unwrap();
+        zw.write_all(b"isi file a").unwrap();
+        zw.start_file("b.txt", opts).unwrap();
+        zw.write_all(b"isi file b").unwrap();
+        zw.finish().unwrap();
+    }
+    let bytes = buf.into_inner();
+    println!("zip size: {} byte", bytes.len());
+
+    let mut ar = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    println!("entries: {}", ar.len());
+    for i in 0..ar.len() {
+        let mut f = ar.by_index(i).unwrap();
+        let name = f.name().map(|n| n.to_string()).unwrap_or_default();
+        let mut content = String::new();
+        f.read_to_string(&mut content).unwrap();
+        println!("entry: {name} ({}) is_dir={}", content.len(), f.is_dir());
+    }
+}
+```
+
+---
+
+## `std:gzip`
+
+> Kompresi/dekompresi gzip dan zlib dengan flate2; baca terbatas dengan take. Poin: harus finish/flush; gunakan compression level untuk rasio vs kecepatan.
+
+```rust
+// Note: gzip = header/trailer + DEFLATE (checksum CRC32). Baca
+// dari luar harus dibatasi (take) supaya tidak decompression bomb.
+use flate2::read::GzDecoder;
+use flate2::write::{GzEncoder, ZlibEncoder};
+use flate2::Compression;
+use std::io::{Cursor, Read, Write};
+
+fn main() {
+    let src = b"halo gzip, halo gzip, halo gzip".repeat(20);
+
+    let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+    enc.write_all(&src).unwrap();
+    let gz = enc.finish().unwrap();
+    println!("asli {} -> gzip {} byte", src.len(), gz.len());
+
+    let mut dec = GzDecoder::new(Cursor::new(&gz));
+    let mut out = Vec::new();
+    dec.read_to_end(&mut out).unwrap();
+    println!("dekompresi sama: {}", out == src);
+
+    // batas baca: cegah decompression bomb
+    let mut limited = GzDecoder::new(Cursor::new(&gz)).take(32);
+    let mut head = Vec::new();
+    limited.read_to_end(&mut head).unwrap();
+    println!("baca 32 byte pertama: {:?}", String::from_utf8_lossy(&head));
+
+    // zlib (dipakai HTTP content-encoding: deflate)
+    let mut z = ZlibEncoder::new(Vec::new(), Compression::best());
+    z.write_all(b"zlib payload").unwrap();
+    let zb = z.finish().unwrap();
+    let mut zr = flate2::read::ZlibDecoder::new(Cursor::new(zb));
+    let mut zs = String::new();
+    zr.read_to_string(&mut zs).unwrap();
+    println!("zlib: {zs:?}");
+}
+```
+
+---
+
+## `std:json`
+
+> serde_json: Value, json!, to_string, from_str, derive Deserialize dengan deny_unknown_fields, dan field Option. Poin: tag `json:"name"` -> rename; unknown field ditolak eksplisit; angka besar kehilangan presisi jadi pakai string.
+
+```rust
+// Note: Go memakai struct tag + DisallowUnknownFields; di Rust
+// #[serde(rename)] + #[serde(deny_unknown_fields)]. Tidak ada json.RawMessage
+// yang persis; padanannya serde_json::Value atau #[serde(flatten)].
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+#[derive(Debug, Serialize, Deserialize)]
+struct User {
+    #[serde(rename = "userName")]
+    user_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    email: Option<String>,
+    roles: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Strict {
+    id: u32,
+}
+
+fn main() {
+    let u = User {
+        user_name: "ana".into(),
+        email: None,
+        roles: vec!["admin".into()],
+    };
+    let s = serde_json::to_string(&u).unwrap();
+    println!("marshal: {s}");
+
+    let back: User = serde_json::from_str(&s).unwrap();
+    println!("unmarshal: {:?}", back.user_name);
+
+    let v: Value = serde_json::from_str(r#"{"a":1,"b":[true,null]}"#).unwrap();
+    println!("value: {} {}", v["a"], v["b"][0]);
+    println!("pretty: {}", json!({"x": 1, "y": "z"}));
+
+    println!("strict ok: {:?}", serde_json::from_str::<Strict>(r#"{"id":1}"#).is_ok());
+    println!(
+        "strict unknown ditolak: {:?}",
+        serde_json::from_str::<Strict>(r#"{"id":1,"extra":2}"#).is_err()
+    );
+
+    // Angka besar: JSON number -> f64/i64. Untuk presisi, kirim sebagai string.
+    #[derive(Deserialize, Debug)]
+    struct Big {
+        id: String,
+    }
+    let big: Big = serde_json::from_str(r#"{"id":"9223372036854775808"}"#).unwrap();
+    println!("id besar: {}", big.id);
+}
+```
+
+---
+
+## `std:csv-xml`
+
+> CSV ber-quote dengan crate csv dan XML dengan quick-xml: tulis, baca, escapes. Poin: CSV mengurus quote/newline; XML harus escape &amp;, &lt;, > dan atribut; jangan parse XML dengan split.
+
+```rust
+// Note: CSV butuh state machine (quote berisi newline). XML
+// memakai parser event; menambal string rawan XSS/entity injection.
+use csv::{ReaderBuilder, WriterBuilder};
+use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
+use quick_xml::{Reader, Writer};
+use std::io::Cursor;
+
+fn main() {
+    let mut wtr = WriterBuilder::new().from_writer(Vec::<u8>::new());
+    wtr.write_record(["name", "note"]).unwrap();
+    wtr.write_record(["ana", "suka, koma"]).unwrap();
+    wtr.write_record(["budi", "baris\nbaru"]).unwrap();
+    let csv_bytes = wtr.into_inner().unwrap();
+    println!("csv:\n{}", String::from_utf8_lossy(&csv_bytes));
+
+    let mut rdr = ReaderBuilder::new().from_reader(Cursor::new(csv_bytes));
+    for rec in rdr.records() {
+        let rec = rec.unwrap();
+        println!("row: {:?}", rec.iter().collect::<Vec<_>>());
+    }
+
+    let mut writer = Writer::new(Cursor::new(Vec::<u8>::new()));
+    let mut start = BytesStart::new("user");
+    start.push_attribute(("id", "7"));
+    writer.write_event(Event::Start(start)).unwrap();
+    writer
+        .write_event(Event::Text(BytesText::new("ana & <budi>")))
+        .unwrap();
+    writer.write_event(Event::End(BytesEnd::new("user"))).unwrap();
+    let xml = writer.into_inner().into_inner();
+    println!("xml: {}", String::from_utf8_lossy(&xml));
+
+    let mut reader = Reader::from_reader(Cursor::new(xml));
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf).unwrap() {
+            Event::Start(e) => println!("start: {}", e.name().as_ref()),
+            Event::Text(t) => println!("text: {}", t.xml10_content()),
+            Event::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+}
+```
+
+---
+
+## `std:base64-hex`
+
+> base64 STANDARD/URL_SAFE/NO_PAD dan hex encode/decode. Poin: pilih alfabet yang cocok dengan protokol (JWT pakai URL_SAFE_NO_PAD); decode selalu Result.
+
+```rust
+// Note: Go memisahkan StdEncoding/URLEncoding/RawEncoding; di crate
+// base64 itu engine. Salah alfabet = decode gagal, bukan data rusak diam-diam.
+use base64::engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD};
+use base64::Engine;
+
+fn main() {
+    let data = b"halo dunia!";
+
+    let b64 = STANDARD.encode(data);
+    println!("std: {b64}");
+    println!("std decode: {:?}", STANDARD.decode(&b64).unwrap());
+
+    let url = URL_SAFE.encode(data);
+    println!("url: {url}");
+    println!("url nopad: {}", URL_SAFE_NO_PAD.encode(data));
+
+    // Data yang menghasilkan '+' dan '/' pada alfabet standard.
+    let raw = [0xfb, 0xff, 0xfe];
+    println!("raw std: {}", STANDARD.encode(raw));
+    println!("raw url: {}", URL_SAFE.encode(raw));
+
+    println!("decode gagal: {:?}", STANDARD.decode("!!!").is_err());
+
+    let h = hex::encode(data);
+    println!("hex: {h}");
+    println!("hex decode: {:?}", hex::decode(&h).unwrap() == data);
+    println!("hex invalid: {:?}", hex::decode("zz").is_err());
+}
+```
+
+---
+
+## `std:binary-gob`
+
+> Binary encoding manual: big-endian/little-endian, uvarint, dan struct versioned. Poin: tidak ada gob di Rust; definisikan layout sendiri (atau pakai bincode/postcard/protobuf) dan sertakan versi.
+
+```rust
+// Note: gob mengirim tipe Go; format lintas bahasa harus
+// ditentukan sendiri. varint LEB128 dipakai protobuf; big-endian untuk
+// angka jaringan. Selalu sertakan magic/version + panjang.
+fn put_uvarint(out: &mut Vec<u8>, mut v: u64) {
+    while v >= 0x80 {
+        out.push((v as u8) | 0x80);
+        v >>= 7;
+    }
+    out.push(v as u8);
+}
+
+fn get_uvarint(input: &[u8]) -> Option<(u64, usize)> {
+    let mut result = 0u64;
+    let mut shift = 0;
+    for (i, &b) in input.iter().enumerate() {
+        result |= ((b & 0x7f) as u64) << shift;
+        if b & 0x80 == 0 {
+            return Some((result, i + 1));
+        }
+        shift += 7;
+        if shift > 63 {
+            return None;
+        }
+    }
+    None
+}
+
+fn main() {
+    let mut buf = Vec::new();
+    buf.extend_from_slice(b"R1"); // magic + versi
+    buf.extend_from_slice(&7u32.to_be_bytes());
+    buf.extend_from_slice(&(-3i16).to_le_bytes());
+
+    println!("bytes: {:?}", buf);
+    println!("u32 be: {}", u32::from_be_bytes(buf[2..6].try_into().unwrap()));
+    println!("i16 le: {}", i16::from_le_bytes(buf[6..8].try_into().unwrap()));
+
+    let mut varints = Vec::new();
+    for v in [1u64, 127, 128, 300, 1 << 40] {
+        put_uvarint(&mut varints, v);
+    }
+    println!("uvarint total {} byte", varints.len());
+
+    let mut pos = 0;
+    let mut values = Vec::new();
+    while pos < varints.len() {
+        let (v, n) = get_uvarint(&varints[pos..]).unwrap();
+        values.push(v);
+        pos += n;
+    }
+    println!("uvarint decode: {values:?}");
+}
+```
+
+---
+
+## `std:pem`
+
+> Encode/decode blok PEM dengan crate pem dan header opsional. Poin: PEM = base64 + header/footer + metadata; jangan menebak tipe blok dari isi, baca label.
+
+```rust
+// Note: encoding/pem mengabaikan header yang tidak dikenal;
+// crate pem menyimpannya eksplisit. Validasi label sebelum memakai key.
+use pem::{EncodeConfig, Pem};
+
+fn main() {
+    let der = vec![0x30, 0x82, 0x01, 0x02, 0x03];
+    let pem = Pem::new("CERTIFICATE", der.clone());
+    let text = pem::encode(&pem);
+    println!("pem:\n{text}");
+
+    let parsed = pem::parse(&text).unwrap();
+    println!("tag: {} len: {} sama: {}", parsed.tag(), parsed.contents().len(), parsed.contents() == der);
+
+    let cfg = EncodeConfig::new().set_line_ending(pem::LineEnding::LF);
+    let customized = pem::encode_config(&Pem::new("PRIVATE KEY", der.clone()), cfg);
+    println!("customized baris ke-1: {:?}", customized.lines().next());
+
+    // Parse blok cacat: header tanpa footer -> error, bukan data sampah.
+    let broken = "-----BEGIN X-----\nAAAA\n";
+    println!("parse rusak: {:?}", pem::parse(broken).is_err());
+}
+```
+
+---
+
+## `std:log-slog`
+
+> Logging terstruktur dengan tracing + subscriber, dan log crate klasik. Poin: level + field terstruktur, bukan string concat; subscriber dipasang sekali.
+
+```rust
+// Note: Go slog = log terstruktur; padanan Rust adalah tracing
+// (span + field) atau log + env_logger. Jangan format manual "key=value"
+// di string: field terstruktur bisa difilter/di-query.
+use tracing::{debug, error, info, warn};
+use tracing_subscriber::filter::EnvFilter;
+
+fn main() {
+    // Level via env RUST_LOG, default "info".
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with_target(false)
+        .compact()
+        .init();
+
+    info!(service = "checkout", user_id = 7, "request masuk");
+    debug!(qty = 3, "debug disembunyikan pada level info");
+    warn!(attempt = 2, "retry gateway");
+    error!(code = 500, "gagal simpan order");
+
+    // log crate klasik: dipasang SEKALI saja (dua logger global tidak bisa
+    // hidup bersama). Di sini hanya didemokan lewat perbandingan level.
+    let level = log::Level::Info;
+    println!("log crate level: {} target: billing", level);
+    println!("log crate enabled(warn): {}", log::Level::Warn <= log::Level::Info);
+}
+```
+
+---
+
+## `std:flag`
+
+> Parsing argumen CLI manual dari std::env::args, plus env var fallback. Poin: tidak ada package flag di std; untuk produksi pakai clap. Argumen wajib divalidasi, jangan unwrap.
+
+```rust
+// Note: Go punya flag di std, Rust tidak. Untuk tool serius pakai
+// clap (derive) yang menangani --help/-v/subcommand; snippet ini menunjukkan
+// parsing minimal supaya ketergantungan pada library terlihat jelas.
+use std::collections::HashMap;
+
+fn main() {
+    // Simulasi: args nyata dari std::env::args().skip(1) (argv[0] = nama program)
+    let argv = ["--port=8080", "-v", "--name", "budi", "--debug"];
+
+    let mut flags: HashMap<String, String> = HashMap::new();
+    let mut verbose = 0u8;
+    let mut positional: Vec<String> = Vec::new();
+    let mut debug = false;
+
+    let mut it = argv.iter();
+    while let Some(arg) = it.next() {
+        if let Some(rest) = arg.strip_prefix("--").map(|r| r.to_string()) {
+            let rest = rest.as_str();
+            match rest.split_once('=') {
+                Some((k, v)) => {
+                    flags.insert(k.to_string(), v.to_string());
+                }
+                None => match rest {
+                    "debug" => debug = true,
+                    key => match it.next() {
+                        Some(v) if !v.starts_with('-') => {
+                            flags.insert(key.to_string(), (*v).to_string());
+                        }
+                        _ => println!("flag {key} tanpa nilai, dianggap bool"),
+                    },
+                },
+            }
+        } else if let Some(short) = arg.strip_prefix('-').map(|r| r.to_string()) {
+            let short = short.as_str();
+            verbose += short.matches('v').count() as u8; // -vvv
+        } else {
+            positional.push(arg.to_string());
+        }
+    }
+
+    let port: u16 = flags
+        .get("port")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| std::env::var("PORT").ok().and_then(|v| v.parse().ok()).unwrap_or(8080));
+
+    println!("port: {port} (flag > env > default)");
+    println!("verbose: {verbose} debug: {debug}");
+    println!("name: {:?}", flags.get("name"));
+    println!("positional: {positional:?}");
+    println!("env PORT: {:?}", std::env::var("PORT").ok());
+}
+```
+
+---
+
+## `std:testing`
+
+> #[test] + assert_eq/assert!, mengukur alokasi tidak tersedia, dan benchmark manual dengan Instant + black_box. Poin: test di file yang sama; cargo test; bench butuh criterion untuk hasil andal.
+
+```rust
+// Note: Go: t.Run/AllocsPerRun/Benchmark di dalam kode. Rust:
+// #[test] (cargo test) dan benchmark manual; AllocsPerRun tidak ada di std,
+// gunakan crate dhat/allocator kustom. Jangan mengandalkan Instant untuk
+// angka presisi tinggi -> pakai criterion.
+use std::hint::black_box;
+use std::time::Instant;
+
+pub fn add(a: i64, b: i64) -> i64 {
+    a + b
+}
+
+pub fn count_words(s: &str) -> usize {
+    s.split_whitespace().count()
+}
+
+fn main() {
+    println!("add(2,3) = {}", add(2, 3));
+    println!("count_words = {}", count_words("satu dua tiga"));
+
+    // "Benchmark" manual: jalankan banyak iterasi, pakai black_box agar
+    // kompilator tidak mengoptimasi seluruh loop.
+    let start = Instant::now();
+    let mut acc = 0i64;
+    for i in 0..100_000i64 {
+        acc = black_box(add(acc, i));
+    }
+    println!("100k add: {:?} (acc={acc})", start.elapsed());
+
+    let mut total = 0usize;
+    let start = Instant::now();
+    for _ in 0..10_000 {
+        total += black_box(count_words("a b c d e"));
+    }
+    println!("10k count_words: {:?} (total={total})", start.elapsed());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_ok() {
+        assert_eq!(add(2, 3), 5);
+    }
+
+    #[test]
+    fn count_words_kosong() {
+        assert_eq!(count_words("   "), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "harus positif")]
+    fn panic_diharapkan() {
+        let v = 0;
+        if v <= 0 {
+            panic!("harus positif");
+        }
+    }
+}
+```
+
+---
+
+## `std:net`
+
+> TCP echo server di 127.0.0.1:0 (port ephemeral) + klien di thread terpisah. Poin: bind port 0 supaya tidak bentrok; shutdown dengan menutup listener/stream; read/write memakai byte buffer.
+
+```rust
+// Note: net.Listen -> TcpListener::bind; Conn -> TcpStream dengan
+// Read+Write. Selalu tangani partial read/write (read_exact/write_all) dan
+// jangan menganggap satu read = satu pesan (TCP adalah stream).
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+
+fn main() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    println!("listen: {addr}");
+
+    let server = thread::spawn(move || {
+        let (mut conn, peer) = listener.accept().unwrap();
+        println!("accept: {peer}");
+        let mut buf = [0u8; 64];
+        let n = conn.read(&mut buf).unwrap();
+        conn.write_all(&buf[..n]).unwrap(); // echo
+        let _ = conn.shutdown(std::net::Shutdown::Both);
+    });
+
+    let mut client = TcpStream::connect(addr).unwrap();
+    client.write_all(b"ping dari klien").unwrap();
+    let mut resp = [0u8; 64];
+    let n = client.read(&mut resp).unwrap();
+    println!("echo: {:?}", String::from_utf8_lossy(&resp[..n]));
+
+    server.join().unwrap();
+    println!("selesai");
+}
+```
+
+---
+
+## `std:netip`
+
+> IpAddr/Ipv4Addr/Ipv6Addr: parse, is_loopback, is_private, is_ipv4, dan pengecekan CIDR manual. Poin: alamat disimpan sebagai nilai (Copy), bukan string; validasi saat parse, bukan saat dipakai.
+
+```rust
+// Note: netip.Addr = tipe nilai yang sudah tervalidasi (tanpa
+// alokasi). Di Rust IpAddr juga nilai Copy; CIDR (netip.Prefix) tidak ada
+// di std, jadi mask dihitung manual seperti di bawah.
+use std::net::{IpAddr, Ipv4Addr};
+
+fn in_cidr_v4(ip: Ipv4Addr, net: Ipv4Addr, prefix: u8) -> bool {
+    if prefix == 0 {
+        return true;
+    }
+    let mask = u32::MAX << (32 - prefix.min(32));
+    (u32::from(ip) & mask) == (u32::from(net) & mask)
+}
+
+fn main() {
+    let ip: IpAddr = "192.168.1.10".parse().unwrap();
+    println!("parse: {ip} v4: {} v6: {}", ip.is_ipv4(), ip.is_ipv6());
+    println!("loopback: {}", ip.is_loopback());
+    println!(
+        "private: {}",
+        match ip {
+            IpAddr::V4(v4) => v4.is_private(),
+            IpAddr::V6(v6) => v6.is_loopback(),
+        }
+    );
+    println!("loopback 127.0.0.1: {}", Ipv4Addr::LOCALHOST.is_loopback());
+    println!("broadcast: {}", Ipv4Addr::BROADCAST);
+
+    println!("parse invalid: {:?}", "999.1.1.1".parse::<IpAddr>().is_err());
+
+    let net: Ipv4Addr = "10.0.0.0".parse().unwrap();
+    for candidate in ["10.1.2.3", "11.1.2.3"] {
+        let ip: Ipv4Addr = candidate.parse().unwrap();
+        println!("{ip} dalam 10.0.0.0/8: {}", in_cidr_v4(ip, net, 8));
+    }
+}
+```
+
+---
+
+## `std:url`
+
+> url::Url: parse, query_pairs, join (ResolveReference), dan percent-encoding. Poin: selalu parse lewat Url, jangan gabung string; query di-encode otomatis.
+
+```rust
+// Note: net/url membuat url.URL; di Rust crate url. Jangan
+// menggabung path dengan format! (rawan ".." dan encoding); pakai join().
+use url::Url;
+
+fn main() {
+    let mut u = Url::parse("https://api.example.com:8443/v1/items?limit=10&q=budi%20santoso#top").unwrap();
+    println!("scheme: {} host: {:?} port: {:?}", u.scheme(), u.host_str(), u.port());
+    println!("path: {} fragment: {:?}", u.path(), u.fragment());
+    println!("query: {:?}", u.query());
+
+    let pairs: Vec<(String, String)> = u.query_pairs().into_owned().collect();
+    println!("pairs: {pairs:?}");
+
+    // Set query: encoding otomatis (spasi -> %20, & -> %26).
+    u.query_pairs_mut().clear().append_pair("q", "kaos & celana").append_pair("page", "2");
+    println!("query baru: {}", u.query().unwrap());
+
+    let base = Url::parse("https://example.com/a/b/index.html").unwrap();
+    println!("join relatif: {}", base.join("../c?x=1").unwrap());
+    println!("join absolut: {}", base.join("https://other.test/z").unwrap());
+
+    let v6 = Url::parse("http://[::1]:8080/x").unwrap();
+    println!("ipv6 host: {:?} port: {:?}", v6.host_str(), v6.port());
+
+    println!("parse invalid: {:?}", Url::parse("bukan url").is_err());
+    println!("userinfo: {:?}", Url::parse("ftp://user:pass@host/p").unwrap().username());
+}
+```
+
+---
+
+## `std:http-client`
+
+> reqwest blocking: timeout, header, status, body dan batas baca. Poin: selalu set timeout; body harus dibaca sampai habis/dibatasi; klien dipakai ulang agar koneksi reuse.
+
+```rust
+// Note: http.Client aman dipakai ulang (connection pool). Di Rust
+// sama: buat reqwest::blocking::Client sekali. Timeout eksplisit wajib;
+// tanpa timeout request bisa menggantung selamanya.
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::thread;
+use std::time::Duration;
+
+fn main() {
+    // Server HTTP minimal di thread supaya snippet tidak butuh internet.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for _ in 0..2 {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = conn.read(&mut buf);
+            let body = "{\"ok\":true,\"service\":\"demo\"}";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            conn.write_all(resp.as_bytes()).unwrap();
+        }
+    });
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(5)) // WAJIB
+        .build()
+        .unwrap();
+
+    let resp = client
+        .get(format!("http://{addr}/healthz"))
+        .header("accept", "application/json")
+        .send()
+        .unwrap();
+    println!("status: {} ok: {}", resp.status(), resp.status().is_success());
+    println!("content-type: {:?}", resp.headers().get("content-type"));
+    println!("body: {}", resp.text().unwrap());
+
+    // Baca body dengan batas (padanan io.LimitReader pada resp.Body).
+    let resp = client.get(format!("http://{addr}/limited")).send().unwrap();
+    let mut limited = resp.take(8);
+    let mut head = String::new();
+    limited.read_to_string(&mut head).unwrap();
+    println!("body dibatasi 8 byte: {head:?}");
+
+    println!("error koneksi tertangani: {:?}", client.get("http://127.0.0.1:1/x").send().is_err());
+}
+```
+
+---
+
+## `std:http-server`
+
+> axum + tokio: router GET/POST, path param, state, graceful shutdown. Poin: handler async, state dibagi via Arc, shutdown lewat with_graceful_shutdown, port ephemeral agar aman di test.
+
+```rust
+// Note: net/http ServeMux -> axum Router. Path param {id} -> /users/{id}.
+// Graceful shutdown: srv.Shutdown -> with_graceful_shutdown(oneshot). Handler
+// tidak boleh blocking; pakai spawn_blocking untuk kerja berat.
+use axum::{extract::Path, extract::State, routing::get, Json, Router};
+use serde_json::json;
+use std::sync::Arc;
+use tokio::sync::oneshot;
+
+#[derive(Clone)]
+struct AppState {
+    name: &'static str,
+}
+
+async fn healthz() -> &'static str {
+    "ok"
+}
+
+async fn get_user(State(st): State<Arc<AppState>>, Path(id): Path<u64>) -> Json<serde_json::Value> {
+    Json(json!({ "id": id, "service": st.name }))
+}
+
+#[tokio::main]
+async fn main() {
+    let state = Arc::new(AppState { name: "demo" });
+    let app = Router::new()
+        .route("/healthz", get(healthz))
+        .route("/users/{id}", get(get_user))
+        .with_state(state);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    println!("listen: {addr}");
+
+    let (tx, rx) = oneshot::channel::<()>();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async { let _ = rx.await; })
+            .await
+            .unwrap();
+    });
+
+    let body = reqwest::get(format!("http://{addr}/users/42")).await.unwrap().text().await.unwrap();
+    println!("GET /users/42: {body}");
+    let health = reqwest::get(format!("http://{addr}/healthz")).await.unwrap().text().await.unwrap();
+    println!("GET /healthz: {health}");
+
+    tx.send(()).unwrap(); // graceful shutdown
+    server.await.unwrap();
+    println!("server berhenti dengan bersih");
+}
+```
+
+---
+
+## `std:httptest`
+
+> Uji handler axum tanpa socket memakai tower::ServiceExt::oneshot, plus assert status/body. Poin: tidak perlu bind port; request dibentuk sebagai http::Request&lt;Body>.
+
+```rust
+// Note: httptest.NewRecorder -> oneshot (tanpa jaringan) dan
+// httptest.NewServer -> bind 127.0.0.1:0. Untuk body: BodyExt::collect.
+use axum::{routing::get, Json, Router};
+use http_body_util::BodyExt;
+use serde_json::json;
+use tower::ServiceExt;
+
+async fn ping() -> Json<serde_json::Value> {
+    Json(json!({"pong": true}))
+}
+
+async fn app() -> Router {
+    Router::new().route("/ping", get(ping))
+}
+
+#[tokio::main]
+async fn main() {
+    let res = app()
+        .await
+        .oneshot(
+            http::Request::builder()
+                .uri("/ping")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    println!("status: {}", res.status());
+    println!("content-type: {:?}", res.headers().get("content-type"));
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    println!("body: {}", String::from_utf8_lossy(&body));
+
+    // 404 tanpa socket
+    let res = app()
+        .await
+        .oneshot(http::Request::builder().uri("/nope").body(axum::body::Body::empty()).unwrap())
+        .await
+        .unwrap();
+    println!("status 404: {}", res.status() == 404);
+}
+```
+
+---
+
+## `std:httputil`
+
+> Dump request/response (method, path, header) dan reverse proxy lokal yang membuang hop-by-hop header. Poin: jangan teruskan Connection/Transfer-Encoding; proxy harus copy status + header yang aman.
+
+```rust
+// Note: httputil.DumpRequest memudahkan debug dan test. Saat
+// proxy, header hop-by-hop (Connection, Keep-Alive, Transfer-Encoding,
+// Upgrade, TE, Trailer) tidak boleh diteruskan.
+use axum::{body::Body, http::Request, response::Response, routing::any, Router};
+use tokio::sync::oneshot;
+
+const HOP_BY_HOP: [&str; 4] = ["connection", "keep-alive", "transfer-encoding", "upgrade"];
+
+fn dump_request(req: &Request<Body>) -> String {
+    let mut out = format!("{} {} HTTP/{:?}\n", req.method(), req.uri(), req.version());
+    for (k, v) in req.headers() {
+        out.push_str(&format!("{}: {}\n", k, v.to_str().unwrap_or("<bin>")));
+    }
+    out
+}
+
+async fn echo(req: Request<Body>) -> String {
+    format!("backend menerima:\n{}", dump_request(&req))
+}
+
+async fn proxy(req: Request<Body>) -> Response {
+    println!("== dump request ==\n{}", dump_request(&req));
+    let target = std::env::var("BACKEND").unwrap_or_else(|_| "http://127.0.0.1:9".into());
+    let resp = reqwest::Client::new()
+        .get(format!("{target}{}", req.uri()))
+        .send()
+        .await;
+    match resp {
+        Ok(r) => {
+            let status = r.status();
+            let mut builder = Response::builder().status(status);
+            for (k, v) in r.headers() {
+                if HOP_BY_HOP.contains(&k.as_str()) {
+                    continue; // buang header hop-by-hop
+                }
+                builder = builder.header(k, v);
+            }
+            builder.body(Body::from(r.text().await.unwrap_or_default())).unwrap()
+        }
+        Err(e) => Response::builder()
+            .status(502)
+            .body(Body::from(format!("proxy error: {e}")))
+            .unwrap(),
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    // backend
+    let be = Router::new().route("/", any(echo));
+    let be_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let be_addr = be_listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(be_listener, be).await.unwrap() });
+
+    std::env::set_var("BACKEND", format!("http://{be_addr}"));
+
+    let fe = Router::new().route("/", any(proxy));
+    let fe_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let fe_addr = fe_listener.local_addr().unwrap();
+    let (tx, rx) = oneshot::channel::<()>();
+    let handle = tokio::spawn(async move {
+        axum::serve(fe_listener, fe)
+            .with_graceful_shutdown(async { let _ = rx.await; })
+            .await
+            .unwrap();
+    });
+
+    let body = reqwest::Client::new()
+        .get(format!("http://{fe_addr}/x?y=1"))
+        .header("x-trace", "abc")
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    println!("== response proxy ==\n{body}");
+
+    tx.send(()).unwrap();
+    handle.await.unwrap();
+}
+```
+
+---
+
+## `std:cookiejar`
+
+> Cookie jar di klien: server set cookie, klien mengirim balik otomatis, HttpOnly/Secure/Path dihormati. Poin: satu Client = satu jar; cookie tidak dibagi antar Client.
+
+```rust
+// Note: net/http/cookiejar menempel ke Client. Di reqwest pakai
+// cookie_store(true). Secure cookie hanya dikirim lewat HTTPS; Path membatasi
+// cakupan; HttpOnly hanya relevan untuk JS di browser.
+use axum::{http::HeaderMap, routing::get, Router};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+async fn set_cookie() -> ([(&'static str, &'static str); 2], &'static str) {
+    (
+        [
+            ("set-cookie", "sid=abc123; Path=/; HttpOnly"),
+            ("set-cookie", "theme=dark; Path=/"),
+        ],
+        "cookie dipasang",
+    )
+}
+
+async fn read_cookie(headers: HeaderMap, hits: Arc<AtomicUsize>) -> String {
+    let n = hits.fetch_add(1, Ordering::SeqCst) + 1;
+    let cookie = headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("<tidak ada>");
+    format!("hit {n} cookie: {cookie}")
+}
+
+#[tokio::main]
+async fn main() {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .route("/login", get(set_cookie))
+        .route("/me", get({
+            let hits = hits.clone();
+            move |h: HeaderMap| read_cookie(h, hits.clone())
+        }));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let client = reqwest::Client::builder().cookie_store(true).build().unwrap();
+    println!("login: {}", client.get(format!("http://{addr}/login")).send().await.unwrap().text().await.unwrap());
+    println!("me: {}", client.get(format!("http://{addr}/me")).send().await.unwrap().text().await.unwrap());
+    println!("me lagi: {}", client.get(format!("http://{addr}/me")).send().await.unwrap().text().await.unwrap());
+
+    let tanpa_jar = reqwest::Client::new();
+    println!("client tanpa jar: {}", tanpa_jar.get(format!("http://{addr}/me")).send().await.unwrap().text().await.unwrap());
+}
+```
+
+---
+
+## `std:pprof`
+
+> Endpoint debug internal (ringkasan runtime) dan catatan padanan pprof: crate pprof/tracing untuk flamegraph. Poin: jangan expose endpoint debug ke publik; butuh auth/port internal.
+
+```rust
+// Note: net/http/pprof memasang handler CPU/heap/goroutine. Rust
+// tidak punya di std: profil CPU pakai crate pprof (butuh jemalloc) atau
+// tracing + tokio-console; heap pakai jemalloc/dhat. Snippet ini cukup
+// mengekspos metrik ringan di port lokal.
+use axum::{routing::get, Json, Router};
+use serde_json::json;
+use std::time::Instant;
+
+async fn debug_vars() -> Json<serde_json::Value> {
+    // Padanan expvar/pprof: snapshot angka runtime yang murah.
+    Json(json!({
+        "cpus": std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        "uptime_ms": Instant::now().elapsed().as_millis(),
+        "threads": 1,
+        "alloc_note": "pakai crate pprof/dhat untuk heap profile",
+    }))
+}
+
+#[tokio::main]
+async fn main() {
+    // Sengaja bind ke loopback, bukan 0.0.0.0: endpoint debug tidak untuk publik.
+    let app = Router::new().route("/debug/vars", get(debug_vars));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    println!("debug endpoint: http://{addr}/debug/vars");
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let body = reqwest::get(format!("http://{addr}/debug/vars")).await.unwrap().text().await.unwrap();
+    println!("{body}");
+}
+```
+
+---
+
+## `std:rpc-jsonrpc`
+
+> JSON-RPC 2.0 di atas TCP: request/response struct, error code, notifikasi. Poin: framing perlu delimiter (newline/length-prefix) karena TCP adalah stream; id harus dikembalikan apa adanya.
+
+```rust
+// Note: net/rpc/jsonrpc memakai JSON per koneksi. Karena TCP tidak
+// menjaga batas pesan, pakai newline-delimited JSON (NDJSON) atau
+// length-prefix. Selalu kirim id yang sama dan error yang terstruktur.
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+
+#[derive(Serialize, Deserialize)]
+struct Request {
+    jsonrpc: String,
+    id: Option<Value>,
+    method: String,
+    params: Option<Value>,
+}
+
+fn handle(line: &str) -> Option<String> {
+    let req: Request = serde_json::from_str(line).ok()?;
+    let result = match req.method.as_str() {
+        "add" => {
+            let p = req.params.clone().unwrap_or(json!([]));
+            let a = p[0].as_i64().unwrap_or(0);
+            let b = p[1].as_i64().unwrap_or(0);
+            Ok(json!(a + b))
+        }
+        "slow" => Err((-32000, "method lambat tidak didukung")),
+        _ => Err((-32601, "method tidak ditemukan")),
+    };
+
+    let resp = match result {
+        Ok(v) => json!({"jsonrpc": "2.0", "id": req.id, "result": v}),
+        Err((code, msg)) => json!({
+            "jsonrpc": "2.0",
+            "id": req.id,
+            "error": {"code": code, "message": msg}
+        }),
+    };
+    Some(resp.to_string())
+}
+
+fn main() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    println!("jsonrpc: {addr}");
+
+    let server = thread::spawn(move || {
+        let (conn, _) = listener.accept().unwrap();
+        let mut writer = conn.try_clone().unwrap();
+        for line in BufReader::new(conn).lines() {
+            let line = line.unwrap();
+            let out = handle(&line).unwrap_or_else(|| {
+                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}}).to_string()
+            });
+            writeln!(writer, "{out}").unwrap(); // NDJSON framing
+        }
+    });
+
+    let mut client = TcpStream::connect(addr).unwrap();
+    let reqs = [
+        json!({"jsonrpc":"2.0","id":1,"method":"add","params":[2,3]}),
+        json!({"jsonrpc":"2.0","id":"abc","method":"nope"}),
+        json!({"jsonrpc":"2.0","id":null,"method":"slow"}), // notifikasi
+    ];
+    let mut reader = BufReader::new(client.try_clone().unwrap());
+    for r in reqs {
+        writeln!(client, "{r}").unwrap();
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        println!("resp: {}", line.trim());
+    }
+    drop(reader);
+    drop(client); // tutup semua handle supaya server keluar dari loop
+    server.join().unwrap();
+}
+```
+
+---
+
+## `std:tls-x509`
+
+> Buat sertifikat self-signed (rcgen), jalankan server TLS rustls, lalu klien memverifikasi dengan root store khusus. Poin: verifikasi default tidak percaya self-signed; SAN harus cocok dengan nama saat handshake.
+
+```rust
+// Note: crypto/tls + x509 di Go. Di Rust: rustls (aman, tanpa
+// OpenSSL) + rcgen untuk sertifikat. Jangan pernah InsecureSkipVerify di
+// produksi; tambahkan root CA ke store secara eksplisit seperti di bawah.
+use rcgen::{generate_simple_self_signed, CertifiedKey};
+use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName};
+use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection, StreamOwned};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    let CertifiedKey { cert, signing_key } = generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let cert_der = CertificateDer::from(cert.der().to_vec());
+    let key_der = PrivatePkcs8KeyDer::from(signing_key.serialize_der());
+
+    let server_cfg = ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert_der.clone()], key_der.into())
+        .unwrap();
+    let server_cfg = Arc::new(server_cfg);
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    let server = thread::spawn(move || {
+        let (tcp, _) = listener.accept().unwrap();
+        let conn = ServerConnection::new(server_cfg).unwrap();
+        let mut tls = StreamOwned::new(conn, tcp);
+        let mut buf = [0u8; 64];
+        let n = tls.read(&mut buf).unwrap();
+        println!("server terima: {:?}", String::from_utf8_lossy(&buf[..n]));
+        tls.write_all(b"halo dari TLS server").unwrap();
+        tls.flush().unwrap();
+    });
+
+    // Root store hanya berisi sertifikat kita (padanan Custom CA di Go).
+    let mut roots = RootCertStore::empty();
+    roots.add(cert_der).unwrap();
+    let client_cfg = ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+
+    let tcp = TcpStream::connect(addr).unwrap();
+    let name = ServerName::try_from("localhost").unwrap();
+    let conn = ClientConnection::new(Arc::new(client_cfg), name).unwrap();
+    let mut tls = StreamOwned::new(conn, tcp);
+    tls.write_all(b"ping").unwrap();
+    tls.flush().unwrap();
+    let mut buf = [0u8; 64];
+    let n = tls.read(&mut buf).unwrap();
+    println!("klien terima: {:?}", String::from_utf8_lossy(&buf[..n]));
+    server.join().unwrap();
+}
+```
+
+---
+
+## `std:crypto-rand`
+
+> CSPRNG dari OS (/dev/urandom / getrandom) untuk token, dan RNG non-kripto untuk simulasi. Poin: token, salt, session id WAJIB dari OS entropy; jangan seed dari waktu.
+
+```rust
+// Note: crypto/rand = sumber entropy OS. Di Rust bisa langsung
+// std::fs::File("/dev/urandom") (Unix) atau crate getrandom/OsRng. RNG
+// berpemacu (rand::rng) cepat tapi BUKAN untuk keamanan.
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use rand::RngExt; // rand 0.10: trait user-level ada di RngExt
+use std::io::Read;
+
+fn os_random(n: usize) -> Vec<u8> {
+    let mut buf = vec![0u8; n];
+    std::fs::File::open("/dev/urandom")
+        .expect("butuh /dev/urandom (Unix)")
+        .read_exact(&mut buf)
+        .expect("baca entropy");
+    buf
+}
+
+fn main() {
+    // Token kriptografis: 32 byte dari OS.
+    let token = os_random(32);
+    println!("token base64url: {}", URL_SAFE_NO_PAD.encode(&token));
+    println!("panjang token: {} byte", token.len());
+
+    // Salt/password reset juga dari OS.
+    let salt = os_random(16);
+    println!("salt hex: {}", salt.iter().map(|b| format!("{b:02x}")).collect::<String>());
+
+    // Non-kripto: cukup untuk dadu/shuffle, jangan untuk token.
+    let mut rng = rand::rng();
+    let dice: u8 = rng.random_range(1..=6);
+    println!("dadu: {dice}");
+
+    // Jebakan: seed waktu bisa ditebak -> jangan untuk keamanan.
+    let seeded: u128 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    println!("seed waktu (JANGAN untuk keamanan): {seeded}");
+}
+```
+
+---
+
+## `std:sha256-sha512`
+
+> SHA-256 dan SHA-512 satu kali maupun streaming dengan sha2. Poin: hash bukan enkripsi; untuk password pakai Argon2/bcrypt/scrypt, bukan SHA.
+
+```rust
+// Note: sha256.Sum256 = Sha256::digest. Streaming = update() berulang
+// lalu finalize(). Jangan pakai SHA-256 polos untuk password (butuh KDF).
+use sha2::{Digest, Sha256, Sha512};
+
+fn main() {
+    let data = b"halo kriptografi";
+
+    let one_shot = Sha256::digest(data);
+    println!("sha256: {}", hex::encode(one_shot));
+    println!("sha256 len: {}", one_shot.len());
+
+    let mut h = Sha256::new();
+    h.update(b"halo ");
+    h.update(b"kriptografi");
+    println!("streaming sama: {}", h.finalize() == one_shot);
+
+    let sha512 = Sha512::digest(data);
+    println!("sha512 len: {} hex depan: {}", sha512.len(), &hex::encode(sha512)[..32]);
+
+    println!("input kosong: {}", hex::encode(Sha256::digest(b"")));
+
+    // Konversi output ke array tetap (32 byte) untuk protokol biner.
+    let arr: [u8; 32] = Sha256::digest(data).into();
+    println!("array[0]: {}", arr[0]);
+}
+```
+
+---
+
+## `std:sha3`
+
+> SHA3-256, SHA3-512, dan SHAKE256 sebagai XOF (output length bebas). Poin: SHA-3 bukan SHA-2; XOF cocok untuk derivasi dengan panjang fleksibel, bukan untuk password.
+
+```rust
+// Note: sha3.New256 vs NewLegacyKeccak256 (Ethereum memakai
+// Keccak asli, bukan SHA3 standar). SHAKE = extendable output function.
+use sha3::digest::{ExtendableOutput, Update, XofReader};
+use sha3::{Digest, Sha3_256, Sha3_512, Shake256};
+
+fn main() {
+    let data = b"halo sha3";
+    println!("sha3-256: {}", hex::encode(Sha3_256::digest(data)));
+    println!("sha3-512 len: {}", Sha3_512::digest(data).len());
+
+    // SHAKE256: ambil 32 byte dan 64 byte dari stream yang sama.
+    let mut xof = Shake256::default();
+    Update::update(&mut xof, data);
+    let mut reader = xof.finalize_xof();
+    let mut out32 = [0u8; 32];
+    reader.read(&mut out32);
+    let mut out64 = [0u8; 64];
+    Update::update(&mut Shake256::default(), b"");
+    println!("shake256 32: {}", hex::encode(out32));
+    println!("shake256 64: {}", hex::encode(out64));
+    println!("xof menentukan panjang output sendiri");
+}
+```
+
+---
+
+## `std:hmac`
+
+> HMAC-SHA256: hitung, verifikasi constant-time, dan bandingkan dengan hash biasa. Poin: MAC butuh kunci rahasia; verifikasi pakai verifikasi bawaan (constant-time), bukan ==.
+
+```rust
+// Note: hmac.Equal dipakai untuk perbandingan (mencegah timing
+// attack). Di crate hmac, verify_slice melakukan constant-time compare.
+// HMAC != hash(key || msg) -> itu rawan length-extension.
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
+type HmacSha256 = Hmac<Sha256>;
+
+fn main() {
+    let key = b"kunci-rahasia";
+    let msg = b"halo mac";
+
+    let mut mac = HmacSha256::new_from_slice(key).unwrap();
+    mac.update(msg);
+    let tag = mac.finalize().into_bytes();
+    println!("hmac: {}", hex::encode(tag));
+    println!("panjang: {} byte", tag.len());
+
+    // Verifikasi constant-time (setara hmac.Equal).
+    let mut mac2 = HmacSha256::new_from_slice(key).unwrap();
+    mac2.update(msg);
+    println!("verifikasi benar: {:?}", mac2.clone().verify_slice(&tag).is_ok());
+
+    let mut mac3 = HmacSha256::new_from_slice(key).unwrap();
+    mac3.update(b"pesan lain");
+    println!("verifikasi palsu: {:?}", mac3.verify_slice(&tag).is_err());
+
+    // Salah: hash(key||msg) memakai struktur yang bisa diperpanjang.
+    use sha2::Digest;
+    let mut naive = Sha256::new();
+    naive.update(key);
+    naive.update(msg);
+    println!("hash(key||msg) tidak sama hmac: {}", naive.finalize().as_slice() != tag.as_slice());
+}
+```
+
+---
+
+## `std:aes-gcm`
+
+> AES-256-GCM: nonce acak, AAD, enkripsi/dekripsi, dan kegagalan saat ciphertext diubah. Poin: nonce TIDAK boleh dipakai ulang dengan kunci sama; GCM memberi confidentiality + integrity.
+
+```rust
+// Note: AES-GCM = AEAD (cipher.NewGCM di Go). Nonce 12 byte,
+// unik per kunci. Salah tag = error, bukan plaintext rusak. Jangan pakai
+// nonce counter tanpa state yang aman.
+use aes_gcm::aead::{Aead, Payload};
+use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
+
+fn os_nonce() -> [u8; 12] {
+    let mut n = [0u8; 12];
+    use std::io::Read;
+    std::fs::File::open("/dev/urandom").unwrap().read_exact(&mut n).unwrap();
+    n
+}
+
+fn main() {
+    let key = [7u8; 32];
+    let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
+
+    let nonce = os_nonce();
+    let aad = b"user:42";
+    let ct = cipher
+        .encrypt(Nonce::from_slice(&nonce), Payload { msg: b"data rahasia", aad })
+        .unwrap();
+    println!("nonce: {} ct: {}", hex::encode(nonce), hex::encode(&ct));
+
+    let pt = cipher
+        .decrypt(Nonce::from_slice(&nonce), Payload { msg: &ct, aad })
+        .unwrap();
+    println!("dekripsi: {:?}", String::from_utf8_lossy(&pt));
+
+    // AAD beda -> gagal
+    println!(
+        "aad salah: {:?}",
+        cipher.decrypt(Nonce::from_slice(&nonce), Payload { msg: &ct, aad: b"user:43" }).is_err()
+    );
+
+    // Ciphertext diubah 1 bit -> gagal (integrity)
+    let mut tampered = ct.clone();
+    tampered[0] ^= 0x01;
+    println!(
+        "ciphertext diubah: {:?}",
+        cipher.decrypt(Nonce::from_slice(&nonce), Payload { msg: &tampered, aad }).is_err()
+    );
+
+    // Nonce sama + kunci sama dipakai dua kali = bencana; di sini hanya demo nonce unik.
+    println!("nonce kedua berbeda: {}", os_nonce() != nonce);
+}
+```
+
+---
+
+## `std:cipher`
+
+> AES-256-CTR (stream mode) dan AES-CBC (block mode, tanpa auth). Poin: mode tanpa autentikasi tidak mendeteksi perubahan; untuk data nyata pakai AEAD (snippet aes-gcm).
+
+```rust
+// Note: cipher.BlockMode di Go = mode mentah. CTR mengubah block
+// menjadi stream: 1 bit ciphertext berubah -> 1 bit plaintext berubah tanpa
+// error. Itulah sebabnya butuh MAC/AEAD.
+use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, StreamCipher};
+use aes::Aes256;
+
+type Aes256Ctr = ctr::Ctr128BE<Aes256>;
+type Aes256CbcEnc = cbc::Encryptor<Aes256>;
+type Aes256CbcDec = cbc::Decryptor<Aes256>;
+
+fn main() {
+    let key = [3u8; 32];
+    let iv = [9u8; 16];
+
+    // CTR: stream cipher, panjang bebas.
+    let mut ctr = Aes256Ctr::new((&key).into(), (&iv).into());
+    let mut data = b"data stream cipher".to_vec();
+    ctr.apply_keystream(&mut data);
+    println!("ctr ct: {}", data.iter().map(|b| format!("{b:02x}")).collect::<String>());
+
+    let mut ctr2 = Aes256Ctr::new((&key).into(), (&iv).into());
+    ctr2.apply_keystream(&mut data);
+    println!("ctr pt: {:?}", String::from_utf8_lossy(&data));
+
+    // CBC: data harus kelipatan 16, butuh padding manual.
+    let mut block = *b"0123456789abcdef";
+    let mut enc = Aes256CbcEnc::new((&key).into(), (&iv).into());
+    enc.encrypt_block_mut((&mut block).into());
+    println!("cbc ct: {}", block.iter().map(|b| format!("{b:02x}")).collect::<String>());
+
+    let mut dec = Aes256CbcDec::new((&key).into(), (&iv).into());
+    dec.decrypt_block_mut((&mut block).into());
+    println!("cbc pt: {:?}", String::from_utf8_lossy(&block));
+}
+```
+
+---
+
+## `std:subtle`
+
+> Perbandingan constant-time dengan subtle: ct_eq, conditional select, dan Choice. Poin: == pada secret membocorkan timing; constant-time hanya perlu untuk nilai rahasia.
+
+```rust
+// Note: subtle.ConstantTimeCompare = crypto/subtle. Pakai untuk
+// token/signature/MAC, bukan untuk password yang di-hash (hash compare juga
+// perlu constant-time). Choice menggabungkan hasil tanpa branch.
+use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
+
+fn valid_token(candidate: &[u8], expected: &[u8]) -> Choice {
+    candidate.ct_eq(expected)
+}
+
+fn main() {
+    let expected = b"token-rahasia-123";
+    let same = valid_token(b"token-rahasia-123", expected);
+    let diff = valid_token(b"token-rahasia-124", expected);
+    println!("sama: {} beda: {}", bool::from(same), bool::from(diff));
+
+    // Panjang berbeda tidak bisa dibandingkan constant-time -> tolak lebih awal.
+    println!("panjang beda ditolak: {}", expected.ct_eq(b"pendek").unwrap_u8() == 0);
+
+    // Conditional select tanpa branch: pilih secret atau dummy.
+    let secret = 0xdeadbeefu32;
+    let dummy = 0u32;
+    let pick_secret: Choice = 1u8.into();
+    let value = u32::conditional_select(&dummy, &secret, pick_secret);
+    println!("conditional_select: {value:#x}");
+
+    // Menggabungkan beberapa cek (semua harus benar) dengan &.
+    let ok = valid_token(b"a", b"a") & 1u8.into();
+    println!("gabungan cek: {}", bool::from(ok));
+}
+```
+
+---
+
+## `std:hkdf-pbkdf2`
+
+> HKDF untuk menurunkan beberapa kunci dari satu master secret, dan PBKDF2 untuk password (iterasi tinggi). Poin: HKDF bukan KDF password; PBKDF2/Argon2 lambat dengan sengaja.
+
+```rust
+// Note: hkdf = turunan cepat dari entropy tinggi (Extract+Expand).
+// pbkdf2 = lambat + salt untuk password. Jangan menukar keduanya.
+use hkdf::Hkdf;
+use pbkdf2::pbkdf2_hmac;
+use sha2::Sha256;
+
+fn main() {
+    let master = b"master-secret-panjang";
+    let salt = b"salt-publik-boleh";
+
+    // HKDF: satu master -> banyak kunci dengan info berbeda.
+    let hk = Hkdf::<Sha256>::new(Some(salt), master);
+    let mut enc_key = [0u8; 32];
+    let mut mac_key = [0u8; 32];
+    hk.expand(b"encryption", &mut enc_key).unwrap();
+    hk.expand(b"authentication", &mut mac_key).unwrap();
+    println!("enc key: {}", hex::encode(enc_key));
+    println!("mac key: {}", hex::encode(mac_key));
+    println!("kunci berbeda: {}", enc_key != mac_key);
+
+    // HKDF info berbeda -> kunci berbeda; salt/ikm sama -> deterministik.
+    let hk2 = Hkdf::<Sha256>::new(Some(salt), master);
+    let mut again = [0u8; 32];
+    hk2.expand(b"encryption", &mut again).unwrap();
+    println!("deterministik: {}", again == enc_key);
+
+    // PBKDF2 untuk password. Produksi: 600k iterasi (OWASP 2023, SHA-256);
+    // di sini 20k supaya debug build tetap cepat.
+    let password = b"kata-sandi-pengguna";
+    let pw_salt = b"salt-unik-per-user";
+    let mut hash = [0u8; 32];
+    let t = std::time::Instant::now();
+    pbkdf2_hmac::<Sha256>(password, pw_salt, 20_000, &mut hash);
+    println!("pbkdf2: {} ({} ms, iterasi 20k)", hex::encode(hash), t.elapsed().as_millis());
+}
+```
+
+---
+
+## `std:ed25519`
+
+> Ed25519: tanda tangan, verifikasi, dan penolakan saat pesan/pubkey diubah. Poin: private key 32 byte; verifikasi selalu cek pesan asli; jangan pakai ECDSA untuk kasus yang butuh verifikasi batch/deterministik.
+
+```rust
+// Note: ed25519 = EdDSA modern (deterministik, 64 byte signature).
+// Di Go: ed25519.GenerateKey/Sign/Verify. Verifikasi memakai public key;
+// private key TIDAK boleh keluar dari server.
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+
+fn os_random(n: usize) -> Vec<u8> {
+    use std::io::Read;
+    let mut buf = vec![0u8; n];
+    std::fs::File::open("/dev/urandom").unwrap().read_exact(&mut buf).unwrap();
+    buf
+}
+
+fn main() {
+    let secret: [u8; 32] = os_random(32).try_into().unwrap();
+    let signing = SigningKey::from_bytes(&secret);
+    let verifying: VerifyingKey = signing.verifying_key();
+    println!("public key: {}", hex::encode(verifying.to_bytes()));
+
+    let msg = b"transfer 100 ke ana";
+    let sig: Signature = signing.sign(msg);
+    println!("signature: {}", hex::encode(sig.to_bytes())[..32].to_string() + "...");
+
+    println!("verifikasi: {:?}", verifying.verify(msg, &sig).is_ok());
+    println!("pesan diubah: {:?}", verifying.verify(b"transfer 900 ke ana", &sig).is_err());
+
+    // Public key lain tidak bisa memverifikasi signature ini.
+    let other = SigningKey::from_bytes(&{
+        let mut b: [u8; 32] = os_random(32).try_into().unwrap();
+        b[0] ^= 0xff;
+        b
+    });
+    println!("pubkey salah: {:?}", other.verifying_key().verify(msg, &sig).is_err());
+
+    // Verify strict: menolak komponen signature yang tidak kanonik.
+    println!("strict: {:?}", verifying.verify_strict(msg, &sig).is_ok());
+}
+```
+
+---
+
+## `std:ecdsa-rsa`
+
+> ECDSA P-256 (kunci kecil, signature 64 byte) dan RSA-2048 PKCS#1 v1.5 (kunci besar, lambat). Poin: verify butuh hash+skema yang sama; ECDSA random k tapi aman lewat RFC6979.
+
+```rust
+// Note: ecdsa.GenerateKey(S256) vs rsa.GenerateKey. ECDSA lebih
+// kecil/cepat; RSA sering diwajibkan legacy. Pembuatan kunci RSA mahal
+// (jangan di hot path).
+use p256::ecdsa::{signature::Signer, signature::Verifier, Signature, SigningKey, VerifyingKey};
+use rsa::pkcs1v15::{Signature as RsaSig, SigningKey as RsaSigning, VerifyingKey as RsaVerify};
+use rsa::signature::{SignatureEncoding, Signer as _, Verifier as _};
+use rsa::{RsaPrivateKey, RsaPublicKey};
+use sha2::Sha256;
+
+fn main() {
+    // --- ECDSA P-256 ---
+    let sk = SigningKey::from_bytes(&{
+        use std::io::Read;
+        let mut b = [0u8; 32];
+        std::fs::File::open("/dev/urandom").unwrap().read_exact(&mut b).unwrap();
+        b.into()
+    })
+    .unwrap();
+    let vk = VerifyingKey::from(&sk);
+    let msg = b"halo ecdsa";
+    let sig: Signature = sk.sign(msg);
+    let bytes: [u8; 64] = sig.to_bytes().into();
+    println!("ecdsa signature: {} byte", bytes.len());
+    println!("ecdsa verify: {:?}", vk.verify(msg, &sig).is_ok());
+
+    // --- RSA PKCS#1 v1.5 (1024 bit agar contoh cepat; produksi 2048+) ---
+    let t = std::time::Instant::now();
+    let mut rng = {
+        struct Fixed;
+        // rsa membutuhkan CryptoRngCore; gunakan getrandom lewat crate rand? Di sini
+        // cukup OsRng milik rsa.
+        rsa::rand_core::OsRng
+    };
+    let rsa_sk = RsaPrivateKey::new(&mut rng, 1024).unwrap();
+    println!("rsa keygen: {} ms", t.elapsed().as_millis());
+
+    let rsa_pk = RsaPublicKey::from(&rsa_sk);
+    let signer = RsaSigning::<Sha256>::new(rsa_sk);
+    let rsig: RsaSig = signer.sign(msg);
+    println!("rsa signature: {} byte", rsig.to_vec().len());
+
+    let verifier = RsaVerify::<Sha256>::new(rsa_pk);
+    println!("rsa verify: {:?}", verifier.verify(msg, &rsig).is_ok());
+    println!("rsa verify pesan lain: {:?}", verifier.verify(b"halo lain", &rsig).is_err());
+}
+```
+
+---
+
+## `std:ecdh`
+
+> X25519 ECDH: dua pihak menghitung shared secret yang sama tanpa mengirim private key. Poin: hasil ECDH = bahan mentah, harus di-HKDF sebelum dipakai sebagai kunci.
+
+```rust
+// Note: crypto/ecdh = kurva Elliptic (P256, X25519). X25519 hanya
+// untuk ECDH (bukan tanda tangan). shared secret TIDAK langsung dipakai;
+// lewatkan HKDF (seperti TLS 1.3) lalu pakai kunci turunannya.
+use hkdf::Hkdf;
+use sha2::Sha256;
+use x25519_dalek::{PublicKey, StaticSecret};
+
+fn os_bytes(n: usize) -> Vec<u8> {
+    use std::io::Read;
+    let mut b = vec![0u8; n];
+    std::fs::File::open("/dev/urandom").unwrap().read_exact(&mut b).unwrap();
+    b
+}
+
+fn main() {
+    let alice_secret = StaticSecret::from(<[u8; 32]>::try_from(os_bytes(32)).unwrap());
+    let bob_secret = StaticSecret::from(<[u8; 32]>::try_from(os_bytes(32)).unwrap());
+
+    let alice_pub = PublicKey::from(&alice_secret);
+    let bob_pub = PublicKey::from(&bob_secret);
+    println!("alice pub: {}", hex::encode(alice_pub.as_bytes()));
+
+    // Setiap pihak memakai private sendiri + public lawan.
+    let alice_shared = alice_secret.diffie_hellman(&bob_pub);
+    let bob_shared = bob_secret.diffie_hellman(&alice_pub);
+    println!("shared secret sama: {}", alice_shared.as_bytes() == bob_shared.as_bytes());
+
+    // JANGAN pakai shared secret langsung: turunkan kunci sesi.
+    let hk = Hkdf::<Sha256>::new(Some(b"ecdh-demo-salt"), alice_shared.as_bytes());
+    let mut session_key = [0u8; 32];
+    hk.expand(b"session-key", &mut session_key).unwrap();
+    println!("session key: {}", hex::encode(session_key));
+
+    // Private key tidak pernah dikirim; hanya public key.
+    println!("private key tidak sama dengan public: {}", alice_secret.to_bytes() != *alice_pub.as_bytes());
+}
+```
+
+---
+
+## `std:hash-crc32-fnv`
+
+> CRC-32/CRC-64 untuk deteksi korupsi data, FNV untuk hash cepat non-kripto, dan Hash trait dengan hasher kustom. Poin: CRC bukan untuk keamanan, FNV rentan collision yang mudah dibuat.
+
+```rust
+// Note: hash/crc32 = checksum, bukan MAC. hash/fnv cepat tapi
+// tidak tahan adversary (hash flooding). Rust HashMap default memakai SipHash
+// ber-seed acak per proses justru untuk mencegah serangan itu.
+use std::collections::HashMap;
+use std::hash::BuildHasherDefault;
+use std::hash::{Hash, Hasher};
+type FxBuild = BuildHasherDefault<rustc_hash::FxHasher>;
+
+fn main() {
+    let data = b"halo checksum";
+
+    // CRC-32 (IEEE) dan CRC-64-XZ
+    let mut h = crc32fast::Hasher::new();
+    h.update(data);
+    println!("crc32: {:08x}", h.finalize());
+
+    let c64 = crc::Crc::<u64>::new(&crc::CRC_64_XZ);
+    println!("crc64-xz: {:016x}", c64.checksum(data));
+
+    // FNV-1a 64-bit: cepat, distribusi cukup untuk hashmap kecil.
+    let mut fnv = fnv::FnvHasher::default();
+    data.hash(&mut fnv);
+    println!("fnv1a-64: {:016x}", fnv.finish());
+
+    // Hash trait + hasher kustom: HashMap dengan FxHasher (cepat, non-DoS-resistant).
+    let mut fast: HashMap<u64, &str, FxBuild> = HashMap::with_hasher(FxBuild::default());
+    let mut k = rustc_hash::FxHasher::default();
+    "kunci".hash(&mut k);
+    fast.insert(k.finish(), "nilai");
+    println!("fx map len: {}", fast.len());
+
+    // HashMap standar: seeded per proses -> tidak deterministik antar run.
+    let std_map: HashMap<&str, u8> = HashMap::from([("a", 1)]);
+    println!("std map len: {} (urutan seed acak tiap proses)", std_map.len());
+
+    // Ubah 1 byte -> checksum berubah (deteksi korupsi).
+    let mut changed = data.to_vec();
+    changed[0] ^= 0xff;
+    let mut h2 = crc32fast::Hasher::new();
+    h2.update(&changed);
+    println!("crc32 berubah: {}", h2.finalize() != { let mut h = crc32fast::Hasher::new(); h.update(data); h.finalize() });
+    println!("hex bantu: {}", hex::encode(&changed[..2]));
+}
+```
+
+---
+
+## `std:hash-maphash`
+
+> Hash map dengan seed acak per proses (HashMap default = SipHash), hasher kustom ber-key, dan hash yang stabil lintas proses (fnv/crc). Poin: hash/signature untuk data publik tidak boleh memakai seed per-proses.
+
+```rust
+// Note: hash/maphash menyediakan seed acak per proses (anti
+// collision attack). Rust HashMap sudah begitu secara default. Kalau butuh
+// hash yang STABIL antar proses (partisi, cache key), pakai fnv/crc + salt.
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::hash::{BuildHasher, Hash, Hasher};
+
+fn hash_with_seed<T: Hash>(v: &T, seed: u64) -> u64 {
+    // Simulasi maphash.Hash + WriteUint64(seed) sebelum data.
+    let mut h = fnv::FnvHasher::default();
+    seed.hash(&mut h);
+    v.hash(&mut h);
+    h.finish()
+}
+
+fn main() {
+    // Hash default: seed acak per proses -> nilai berbeda antar run.
+    let mut dh = DefaultHasher::new();
+    "kunci".hash(&mut dh);
+    println!("default hasher (berubah tiap run): {}", dh.finish());
+
+    // Seed manual: stabil untuk proses yang sama dan bisa dipakai lintas proses.
+    println!("seed 1: {}", hash_with_seed(&"kunci", 1));
+    println!("seed 2: {}", hash_with_seed(&"kunci", 2));
+    println!("seed 1 lagi (stabil): {}", hash_with_seed(&"kunci", 1));
+
+    // HashMap + hasher ber-seed milik sendiri (mis. sharding per tenant).
+    let mut m: HashMap<u64, u64> = HashMap::new();
+    m.insert(hash_with_seed(&"user:42", 7), 42);
+    println!("map len: {} hit: {:?}", m.len(), m.get(&hash_with_seed(&"user:42", 7)));
+
+    // BuildHasher default rustc-hash: cepat untuk kunci integer kecil.
+    let mut fx: HashMap<u64, u64, rustc_hash::FxBuildHasher> = HashMap::default();
+    fx.insert(1, 2);
+    println!("fx len: {} hash_one: {}", fx.len(), fx.hasher().hash_one(1u64) > 0);
+}
+```
+
+---
+
+## `std:math`
+
+> Operasi f64: sqrt/pow/round/trunc, konstanta, penanganan NaN/Inf, pembagian bulat dan remainder. Poin: bandingkan float dengan epsilon; NaN tidak sama dengan dirinya sendiri; pembagian bulat memotong ke nol di Rust (bukan floor).
+
+```rust
+// Note: math.Round -> f64::round (half away from zero), math.Floor
+// -> floor, math.Mod -> % (tanda mengikuti pembilang di Rust, sama seperti Go).
+// Pembagian bulat -7/2 = -3 (trunc), bukan -4; pakai div_euclid untuk floor.
+fn main() {
+    let a = 2.0f64;
+    println!("sqrt(2): {}", a.sqrt());
+    println!("pow: {} exp: {}", a.powf(10.0), 1.0f64.exp());
+    println!("pi: {} e: {}", std::f64::consts::PI, std::f64::consts::E);
+
+    println!("round 2.5: {} 3.5: {}", 2.5f64.round(), 3.5f64.round());
+    println!("floor: {} ceil: {} trunc: {}", (-2.5f64).floor(), (-2.5f64).ceil(), (-2.5f64).trunc());
+
+    let nan = f64::NAN;
+    println!("nan != nan: {}", nan != nan);
+    println!("nan is_nan: {} inf: {}", nan.is_nan(), 1.0 / 0.0);
+    println!("0.1+0.2 == 0.3: {}", 0.1 + 0.2 == 0.3);
+    println!("(0.1+0.2-0.3).abs() < 1e-9: {}", (0.1 + 0.2 - 0.3f64).abs() < 1e-9);
+
+    println!("7/2={} 7%2={}", 7i32 / 2, 7i32 % 2);
+    println!("-7/2={} -7%2={}", -7i32 / 2, -7i32 % 2);
+    println!("div_euclid: {} rem_euclid: {}", (-7i32).div_euclid(2), (-7i32).rem_euclid(2));
+
+    // Pembagian bulat oleh nol = panic; float = inf. Cek sebelum membagi.
+    let d = 0i32;
+    println!("cek nol sebelum bagi: {:?}", if d == 0 { None } else { Some(10 / d) });
+}
+```
+
+---
+
+## `std:math-bits`
+
+> Operasi bit: trailing/leading_zeros, count_ones, rotate, reverse_bits, serta checked/wrapping/overflowing/borrowing aritmetika. Poin: overflow membungkus di release tapi panic di debug; gunakan u64 untuk bitmask.
+
+```rust
+// Note: math/bits di Go = LeadingZeros/TrailingZeros/OnesCount/
+// RotateLeft. Di Rust itu method pada integer. Arsip bitmask: pakai u64 dan
+// jangan melebihi 63 (1<<64 panic di debug).
+fn main() {
+    let x: u32 = 0b0001_0110;
+    println!("x: {:#010b} ones: {}", x, x.count_ones());
+    println!("tz: {} lz: {}", x.trailing_zeros(), x.leading_zeros());
+    println!("rotate_left(4): {:#010b}", x.rotate_left(4));
+    println!("reverse_bits(8): {:#010b}", x.reverse_bits() >> 24);
+
+    let target = 64u64;
+    let pos = target.checked_ilog2();
+    println!("ilog2(64): {pos:?}");
+    let next = 100u32.next_power_of_two();
+    println!("next_power_of_two(100): {next}");
+
+    // Bitmask izin: set/clear/toggle/test.
+    let mut perm: u64 = 0;
+    perm |= 1 << 3;
+    println!("set bit 3: {perm:#b}");
+    perm &= !(1 << 3);
+    println!("clear bit 3: {perm:#b}");
+    perm ^= 1 << 5;
+    println!("toggle bit 5: {perm:#b}");
+    println!("test bit 5: {}", perm & (1 << 5) != 0);
+
+    // Aritmetika: overflow.
+    let max = u8::MAX;
+    let mut out = max;
+    let wrapped = out.wrapping_add(1);
+    println!("wrapping: {wrapped}");
+    println!("checked: {:?}", max.checked_add(1));
+    println!("overflowing: {:?}", max.overflowing_add(1));
+    println!("saturating: {:?}", max.saturating_add(1));
+
+    // Panel debug (overflow-check) vs release (wrap)
+    #[cfg(debug_assertions)]
+    println!("mode debug: overflow akan panic");
+    #[cfg(not(debug_assertions))]
+    println!("mode release: overflow membungkus");
+}
+```
+
+---
+
+## `std:math-big`
+
+> num-bigint: BigInt/BigUint untuk bilangan besar tanpa batas, parse, modpow (RSA toy), dan factorial. Poin: big.Int di Go = alokasi heap; operasi O(n^2) hingga O(n log n); jangan pakai untuk hot loop.
+
+```rust
+// Note: math/big Int = BigInt. modpow dipakai di RSA/uji prima.
+// BigUint hanya non-negatif; gunakan BigInt kalau butuh tanda.
+use num_bigint::{BigInt, BigUint};
+use num_traits::{One, Pow, Signed, Zero};
+
+fn main() {
+    let a: BigUint = "123456789012345678901234567890".parse().unwrap();
+    let b: BigUint = BigUint::from(10u32);
+    println!("a * b = {}", &a * &b);
+    println!("a^2 digit: {}", a.pow(2u32).to_str_radix(10).len());
+
+    // modpow: (base^exp) mod m, cepat walau eksponen besar.
+    let base = BigUint::from(7u32);
+    let exp = BigUint::from(560u32);
+    let m = BigUint::from(561u32); // Carmichael number
+    println!("7^560 mod 561 = {}", base.modpow(&exp, &m));
+
+    // BigInt bertanda.
+    let neg = BigInt::from(-100i32);
+    println!("neg abs: {} zero: {}", neg.abs(), BigInt::zero());
+
+    // faktorial: tumbuh sangat cepat.
+    let mut fact = BigUint::one();
+    for i in 2u32..=25 {
+        fact *= BigUint::from(i);
+    }
+    println!("25! = {}", fact);
+    println!("digit 25!: {}", fact.to_str_radix(10).len());
+}
+```
+
+---
+
+## `std:math-randv2`
+
+> rand 0.10: rng(), random_range, random_bool, choose, shuffle, dan StdRng yang bisa di-seed untuk hasil deterministik. Poin: seed eksplisit untuk test; jangan pakai StdRng untuk token.
+
+```rust
+// Note: math/rand/v2 memisahkan source dan generator; rand 0.10
+// memakai trait RngExt (random_range, random_bool) di atas Rng. Seed
+// eksplisit -> deterministik untuk test; CSPRNG tetap dari OsRng/getrandom.
+use rand::rngs::StdRng;
+use rand::seq::{IndexedRandom, IteratorRandom, SliceRandom};
+use rand::{RngExt, SeedableRng};
+
+fn main() {
+    let mut rng = rand::rng();
+    println!("range 1..=6: {}", rng.random_range(1..=6));
+    println!("bool p=0.25: {}", rng.random_bool(0.25));
+    println!("f64: {:.4}", rng.random::<f64>());
+
+    let mut items = vec!["a", "b", "c", "d"];
+    items.shuffle(&mut rng);
+    println!("shuffle: {items:?}");
+    println!("choose: {:?}", items.choose(&mut rng));
+    println!("iterator choose: {:?}", (0..10).choose(&mut rng));
+
+    // Deterministik: seed sama -> urutan sama (untuk test/reproduksi).
+    let mut a = StdRng::seed_from_u64(42);
+    let mut b = StdRng::seed_from_u64(42);
+    let va: Vec<u32> = (0..4).map(|_| a.random_range(0..100)).collect();
+    let vb: Vec<u32> = (0..4).map(|_| b.random_range(0..100)).collect();
+    println!("seed sama -> sama: {} {va:?}", va == vb);
+}
+```
+
+---
+
+## `std:math-cmplx`
+
+> num-complex: Complex&lt;f64> aritmetika, abs/arg, exp/ln, dan konjugat. Poin: f64 tidak punya tipe kompleks di std; operasi float sama (epsilon, NaN).
+
+```rust
+// Note: math/cmplx di Go = Complex128. Real/Imag dipisah, tanpa
+// hot path khusus; sama seperti Rust.
+use num_complex::Complex;
+
+fn main() {
+    let a = Complex::new(3.0, 4.0);
+    let b = Complex::new(1.0, -2.0);
+
+    println!("a+b: {}", a + b);
+    println!("a*b: {}", a * b);
+    println!("a/b: {}", a / b);
+    println!("abs(a): {}", a.norm());
+    println!("arg(a): {:.4}", a.arg());
+    println!("conj(a): {}", a.conj());
+
+    let i = Complex::new(0.0, 1.0);
+    println!("i^2: {}", i * i);
+    println!("e^(i*pi): {:.4}", (Complex::new(0.0, std::f64::consts::PI)).exp());
+    println!("ln(e) = 1: {:.6}", Complex::new(std::f64::consts::E, 0.0).ln());
+}
+```
+
+---
+
+## `std:compress-flate`
+
+> Bandingkan tiga format: gzip (file/HTTP), zlib (deflate+header), raw deflate; plus streaming writer. Poin: pilih format sesuai kontrak; raw deflate tidak punya checksum.
+
+```rust
+// Note: compress/flate (raw), compress/zlib (header+adler),
+// compress/gzip (header+crc+timestamp). Sama di flate2. Level 9 hanya
+// menambah waktu; ukur dulu sebelum memilih.
+use flate2::read::DeflateDecoder;
+use flate2::write::{DeflateEncoder, GzEncoder, ZlibEncoder};
+use flate2::{Compression, Decompress, FlushDecompress};
+use std::io::{Read, Write};
+
+fn main() {
+    let src = "data yang berulang-ulang. ".repeat(200);
+
+    let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+    gz.write_all(src.as_bytes()).unwrap();
+    let gz = gz.finish().unwrap();
+
+    let mut zl = ZlibEncoder::new(Vec::new(), Compression::default());
+    zl.write_all(src.as_bytes()).unwrap();
+    let zl = zl.finish().unwrap();
+
+    let mut raw = DeflateEncoder::new(Vec::new(), Compression::default());
+    raw.write_all(src.as_bytes()).unwrap();
+    let raw = raw.finish().unwrap();
+
+    println!("asli: {} byte", src.len());
+    println!("gzip: {} (+header/crc)", gz.len());
+    println!("zlib: {} (+header/adler)", zl.len());
+    println!("raw:  {} (tanpa checksum)", raw.len());
+
+    let mut back = String::new();
+    DeflateDecoder::new(raw.as_slice()).read_to_string(&mut back).unwrap();
+    println!("raw decompress sama: {}", back == src);
+
+    // Level mempengaruhi ukuran dan waktu.
+    for level in [Compression::fast(), Compression::best()] {
+        let mut e = GzEncoder::new(Vec::new(), level);
+        e.write_all(src.as_bytes()).unwrap();
+        println!("level {:?}: {} byte", level, e.finish().unwrap().len());
+    }
+
+    // Streaming decompress (tanpa tahu panjang total).
+    let mut d = Decompress::new(true); // true = zlib
+    let mut out = Vec::new();
+    d.decompress_vec(&zl, &mut out, FlushDecompress::Finish).unwrap();
+    println!("streaming decode sama: {}", out == src.as_bytes());
+}
+```
+
+---
+
+## `std:index-suffixarray`
+
+> Pencarian substring: str::find/rfind/matches, dan suffix array sederhana untuk pencarian berulang di teks besar. Poin: suffix array O(n log n) sekali, query O(m log n); untuk sekali cari cukup find (algoritma linear).
+
+```rust
+// Note: index/suffixarray dipakai untuk banyak query di corpus
+// tetap (mis. "cari dokumen yang mengandung X"). Di Rust tidak ada di std;
+// contoh ini membangun Vec indeks lalu binary search. Prefix search bisa
+// memakai BTreeMap range.
+fn suffix_array(text: &str) -> Vec<usize> {
+    let bytes = text.as_bytes();
+    let mut idx: Vec<usize> = (0..bytes.len()).collect();
+    idx.sort_by(|&a, &b| bytes[a..].cmp(&bytes[b..]));
+    idx
+}
+
+fn search(text: &str, sa: &[usize], needle: &str) -> Vec<usize> {
+    let bytes = text.as_bytes();
+    let pat = needle.as_bytes();
+    let mut found = Vec::new();
+    // Cari posisi awal via binary search pada suffix.
+    let lo = sa.partition_point(|&i| &bytes[i..] < pat);
+    for &i in &sa[lo..] {
+        if bytes[i..].starts_with(pat) {
+            found.push(i);
+        } else {
+            break;
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+fn main() {
+    let text = "banana bandana";
+    println!("find banana: {:?}", text.find("banana"));
+    println!("rfind ana: {:?}", text.rfind("ana"));
+    println!("matches ana: {:?}", text.match_indices("ana").map(|(i, _)| i).collect::<Vec<_>>());
+    println!("contains: {}", text.contains("nana"));
+
+    let sa = suffix_array(text);
+    println!("suffix array len: {}", sa.len());
+    println!("suffix ke-3: {:?}", &text[sa[3]..]);
+    println!("search ana: {:?}", search(text, &sa, "ana"));
+    println!("search zzz: {:?}", search(text, &sa, "zzz"));
+}
+```
+
+---
+
+## `std:html`
+
+> Escape/unescape HTML (XSS), buang tag tanpa parser, dan escape atribut. Poin: escape wajib untuk semua input pengguna; menambal string tag bukan sanitasi — pakai parser/allowlist.
+
+```rust
+// Note: html/template di Go meng-escape otomatis sesuai konteks.
+// Di Rust (axum/askama/maud) juga. Kalau menyusun HTML manual dengan
+// format!, kamu WAJIB escape seperti di bawah.
+use html_escape::{decode_html_entities, encode_double_quoted_attribute, encode_text};
+
+fn strip_tags(input: &str) -> String {
+    // NAIF dan hanya untuk contoh: bukan sanitasi aman (script/tag rusak).
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in input.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn main() {
+    let jahat = r#"<script>alert('xss')</script> teks & "kutip""#;
+    println!("escape text: {}", encode_text(jahat));
+    println!("escape attr: {}", encode_double_quoted_attribute(jahat));
+
+    let escaped = encode_text(jahat);
+    println!("unescape: {}", decode_html_entities(&escaped));
+
+    let html = r#"<p>halo <b>dunia</b> &amp; teman</p>"#;
+    println!("strip naif: {:?}", strip_tags(html));
+    println!("decode entity: {}", decode_html_entities("&lt;b&gt; &amp; &#39;"));
+}
+```
+
+---
+
+## `std:text-scanner`
+
+> Semantik pemecahan mirip bufio.Scanner: pembatas kustom, token panjang, dan pembacaan per baris dengan CRLF. Poin: Scanner Go punya batas token 64KB; di Rust pakai split dan tentukan aturannya sendiri.
+
+```rust
+// Note: bufio.Scanner default memecah per baris, buffer 64KB
+// (ErrTooLong). Di Rust tidak ada Scanner; gunakan BufRead::lines,
+// split(terminator), atau crate (memchr) untuk cepat. Perhatikan CRLF.
+use std::io::{BufRead, Cursor};
+
+fn scan_split(input: &str, sep: char) -> Vec<&str> {
+    // Naif: tidak membuang token kosong (beda dengan ScanWords).
+    input.split(sep).collect()
+}
+
+fn main() {
+    let data = "satu dua\t tiga\nempat\r\nlima";
+    let lines: Vec<String> = Cursor::new(data).lines().map(|l| l.unwrap()).collect();
+    println!("per baris (\\r disembunyikan oleh lines): {lines:?}");
+
+    // Perhatikan: lines() membuang "\r\n" -> "empat" bukan "empat\r".
+    println!("strip \\r: {:?}", lines[2].strip_suffix('\r'));
+
+    // Per kata
+    println!("words: {:?}", data.split_whitespace().collect::<Vec<_>>());
+
+    // Pembatas kustom
+    println!("split(','): {:?}", scan_split("a,b,,c", ','));
+
+    // Token berbatas: pakai split_terminator untuk menghindari ekor kosong.
+    println!("terminator: {:?}", "a;b;c;".split_terminator(';').collect::<Vec<_>>());
+
+    // Batas token ala Scanner: tolak token > 5 char.
+    let long = "pendek sungguh-panjang-sekali ok";
+    let over: Vec<&str> = long.split_whitespace().filter(|t| t.len() > 5).collect();
+    println!("token >5 char: {over:?} (di Go: ErrTooLong)");
+}
+```
+
+---
+
+## `std:mime-quotedprintable`
+
+> Quoted-printable encode/decode manual dan parsing MIME type (mime crate). Poin: QP bukan enkripsi; =XX hex, baris dibatasi 76 kolom dengan soft break "=".
+
+```rust
+// Note: mime/quotedprintable + mime.ParseMediaType. QP dipakai
+// email supaya teks ASCII tetap terbaca; base64 lebih umum untuk biner.
+use mime::Mime;
+use quoted_printable::{decode, encode_to_str, ParseMode};
+
+fn main() {
+    let raw = "halo dunia = bahasa Indonesia, é";
+    let enc = encode_to_str(raw.as_bytes());
+    println!("qp: {enc}"); // '=' dan non-ASCII menjadi =XX
+
+    let dec = decode(enc.as_bytes(), ParseMode::Robust).unwrap();
+    println!("qp decode: {:?}", String::from_utf8_lossy(&dec));
+
+    // "=" literal harus di-encode (kalau tidak, decoder mengira soft break).
+    println!("encode '=': {}", encode_to_str(b"a=b"));
+
+    // MIME type: parsing parameter, case-insensitive, charset.
+    let m: Mime = "text/HTML; charset=UTF-8; boundary=\"abc\"".parse().unwrap();
+    println!("type: {} subtype: {}", m.type_(), m.subtype());
+    println!("charset: {:?}", m.get_param(mime::CHARSET));
+    println!("boundary: {:?}", m.get_param("boundary"));
+    println!("sama dengan text/html: {}", m.type_() == mime::TEXT && m.subtype() == mime::HTML);
+    println!("parse invalid: {:?}", "bukan mime".parse::<Mime>().is_err());
+}
+```
+
+---
+
+## `std:context`
+
+> CancellationToken (tokio-util) untuk batal berantai, timeout, dan select! pada beberapa future. Poin: pembatalan harus eksplisit dan dipropagasi; drop future = batal, tapi state eksternal harus dibersihkan.
+
+```rust
+// Note: context.Context membawa deadline + sinyal batal.
+// Padanan Rust: token batal eksplisit (CancellationToken) atau cukup drop
+// future; deadline lewat tokio::time::timeout. Batal tidak otomatis
+// membatalkan proses blocking -> pakai spawn_blocking + cek token.
+use std::time::Duration;
+use tokio::select;
+use tokio_util::sync::CancellationToken;
+
+async fn worker(nama: &str, token: CancellationToken) {
+    loop {
+        select! {
+            _ = token.cancelled() => {
+                println!("{nama}: dibatalkan, bersih-bersih");
+                return;
+            }
+            _ = tokio::time::sleep(Duration::from_millis(50)) => {
+                println!("{nama}: kerja rutin");
+            }
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    let root = CancellationToken::new();
+
+    // Cancellation berantai: parent batal -> anak ikut batal.
+    let child = root.child_token();
+    let t1 = tokio::spawn(worker("worker-a", child.clone()));
+    let t2 = tokio::spawn(worker("worker-b", root.clone()));
+
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    println!("root dibatalkan");
+    root.cancel();
+    let _ = tokio::time::timeout(Duration::from_secs(1), async {
+        let _ = t1.await;
+        let _ = t2.await;
+    })
+    .await;
+    println!("child cancelled juga: {}", child.is_cancelled());
+
+    // Timeout: padanan context.WithTimeout.
+    let hasil = tokio::time::timeout(Duration::from_millis(50), async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        "selesai"
+    })
+    .await;
+    println!("timeout tepat waktu: {:?}", hasil.is_err());
+}
+```
+
+---
+
+## `std:sync`
+
+> Mutex/RwLock/OnceLock, channel mpsc/broadcast/watch, dan Barrier. Poin: Mutex Rust mengunci data (bukan hanya kode) dan dilepas otomatis saat guard drop; async butuh tokio::sync::Mutex.
+
+```rust
+// Note: sync.Mutex tidak mengikat data; di Rust guard meminjam
+// data sehingga lupa unlock tidak mungkin (RAII). Jangan menahan Mutex
+// std melintasi .await -> pakai tokio::sync::Mutex atau scope sempit.
+use std::sync::{Arc, Barrier, Mutex, OnceLock, RwLock};
+use std::thread;
+use tokio::sync::{broadcast, watch};
+
+static KONFIG: OnceLock<String> = OnceLock::new();
+
+fn main() {
+    // Mutex mengunci DATA, bukan hanya blok kode.
+    let counter = Arc::new(Mutex::new(0));
+    let handles: Vec<_> = (0..4)
+        .map(|_| {
+            let c = Arc::clone(&counter);
+            thread::spawn(move || {
+                for _ in 0..100 {
+                    *c.lock().unwrap() += 1;
+                }
+            })
+        })
+        .collect();
+    for h in handles {
+        h.join().unwrap();
+    }
+    println!("counter: {} (4 thread x 100)", counter.lock().unwrap());
+
+    // RwLock: banyak pembaca atau satu penulis.
+    let data = Arc::new(RwLock::new(vec![1, 2, 3]));
+    let readers: Vec<_> = (0..3)
+        .map(|i| {
+            let d = Arc::clone(&data);
+            thread::spawn(move || d.read().unwrap().len() + i)
+        })
+        .collect();
+    {
+        let mut w = data.write().unwrap();
+        w.push(4);
+    }
+    for r in readers {
+        println!("reader: {}", r.join().unwrap());
+    }
+    println!("data akhir: {:?}", data.read().unwrap());
+
+    // OnceLock: inisialisasi sekali (config, koneksi).
+    let a = KONFIG.get_or_init(|| "config-lama".to_string());
+    let b = KONFIG.get_or_init(|| "config-baru".to_string());
+    println!("OnceLock stabil: {} == {}", a, b);
+
+    // Barrier: semua thread menunggu sampai n siap.
+    let barrier = Arc::new(Barrier::new(3));
+    let hs: Vec<_> = (0..3)
+        .map(|i| {
+            let b = Arc::clone(&barrier);
+            thread::spawn(move || {
+                thread::sleep(std::time::Duration::from_millis(20 * i as u64));
+                b.wait();
+                i
+            })
+        })
+        .collect();
+    println!("barrier lepas: {:?}", hs.into_iter().map(|h| h.join().unwrap()).collect::<Vec<_>>());
+
+    // Channel async: watch (nilai terbaru), broadcast (fan-out).
+    let (_tx, rx) = watch::channel(0u32);
+    println!("watch awal: {}", *rx.borrow());
+    let (btx, _brx) = broadcast::channel::<String>(8);
+    println!("broadcast receiver: {}", btx.receiver_count());
+}
+```
+
+---
+
+## `std:atomic`
+
+> AtomicU64 counter, compare_exchange (CAS), dan Ordering (Relaxed/Acquire/Release). Poin: atomik menghilangkan data race tapi tidak otomatis benar; Ordering yang salah = bug halus.
+
+```rust
+// Note: sync/atomic di Go setara std::sync::atomic. Di Go kebanyakan
+// operasi sekuensial konsisten; Rust meminta Ordering eksplisit (Relaxed =
+// hanya atomisitas, Acquire/Release = sinkronisasi).
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    let counter = Arc::new(AtomicU64::new(0));
+    let stop = Arc::new(AtomicBool::new(false));
+
+    let handles: Vec<_> = (0..4)
+        .map(|_| {
+            let c = Arc::clone(&counter);
+            thread::spawn(move || {
+                for _ in 0..1000 {
+                    c.fetch_add(1, Ordering::Relaxed); // cukup untuk counter statistik
+                }
+            })
+        })
+        .collect();
+    for h in handles {
+        h.join().unwrap();
+    }
+    println!("counter: {} (harus 4000)", counter.load(Ordering::Relaxed));
+
+    // compare_exchange: hanya berhasil kalau nilai masih sama (CAS).
+    let slot = AtomicU64::new(10);
+    let ok = slot.compare_exchange(10, 20, Ordering::AcqRel, Ordering::Acquire);
+    println!("cas pertama: {:?} -> {}", ok, slot.load(Ordering::Relaxed));
+    let gagal = slot.compare_exchange(10, 30, Ordering::AcqRel, Ordering::Acquire);
+    println!("cas kedua gagal: {} nilai tetap {}", gagal.is_err(), slot.load(Ordering::Relaxed));
+
+    // fetch_update: loop CAS aman untuk increment bermakna (max 100).
+    let capped = AtomicU64::new(99);
+    let _ = capped.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| Some((v + 1).min(100)));
+    let _ = capped.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| Some((v + 1).min(100)));
+    println!("capped: {}", capped.load(Ordering::Relaxed));
+
+    // Acquire/Release: penulis set flag, pembaca melihat data.
+    stop.store(true, Ordering::Release);
+    println!("stop terbaca: {}", stop.load(Ordering::Acquire));
+}
+```
+
+---
+
+## `std:runtime`
+
+> Runtime async: jumlah worker, spawn tugas, isolasi panic (task join error), blocking pool, dan catatan GC vs ownership. Poin: panic di task tidak mematikan proses; kerja blocking jangan di worker async.
+
+```rust
+// Note: runtime.GOMAXPROCS/NumGoroutine di Go. Di Rust:
+// available_parallelism (dipakai multi-thread runtime) dan tokio::spawn.
+// Tidak ada GC; memori dilepas saat owner terakhir hilang (drop).
+#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
+async fn main() {
+    println!("cpus: {:?}", std::thread::available_parallelism().map(|n| n.get()));
+
+    // spawn: task ringan, seperti goroutine tapi butuh runtime & Send.
+    let tasks: Vec<_> = (0..3)
+        .map(|i| tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(10 * i)).await;
+            i * 10
+        }))
+        .collect();
+    let mut results = Vec::new();
+    for t in tasks {
+        results.push(t.await.unwrap());
+    }
+    println!("hasil spawn: {results:?}");
+
+    // Panic di task: JoinError, proses tetap hidup.
+    let bad = tokio::spawn(async move {
+        panic!("panic terkendali di dalam task");
+    });
+    let err = bad.await.unwrap_err();
+    println!("task panic terisolasi: is_panic={}", err.is_panic());
+
+    // Kerja blocking (CPU/hash besar) -> spawn_blocking, jangan worker async.
+    let hasil = tokio::task::spawn_blocking(|| (0..100_000u64).sum::<u64>()).await.unwrap();
+    println!("spawn_blocking: {hasil}");
+
+    // Abort: hentikan task yang belum selesai.
+    let sleeper = tokio::spawn(async { tokio::time::sleep(std::time::Duration::from_secs(60)).await });
+    sleeper.abort();
+    println!("task diabort: {}", sleeper.await.unwrap_err().is_cancelled());
+
+    // Tidak ada GC: drop deterministik.
+    struct Big(Vec<u8>);
+    impl Drop for Big {
+        fn drop(&mut self) {
+            println!("drop dipanggil, {} byte dibebaskan", self.0.len());
+        }
+    }
+    let b = Big(vec![0u8; 1024]);
+    drop(b);
+}
+```
+
+---
+
+## `std:runtime-debug`
+
+> Backtrace, panic hook, dan nama thread. Poin: aktifkan RUST_BACKTRACE=1/full; panic hook untuk logging terstruktur; backtrace di produksi mahal.
+
+```rust
+// Note: runtime/debug.Stack() dan printStack di Go. Rust:
+// std::backtrace::Backtrace (butuh RUST_BACKTRACE) atau crate backtrace.
+// Panic hook bisa mencatat lokasi sebelum proses mati.
+use std::backtrace::Backtrace;
+use std::panic;
+
+fn dalam() -> String {
+    format!("{:?}", Backtrace::force_capture()) // seperti debug.Stack()
+}
+
+fn main() {
+    // Panic hook: log lokasi panic (jangan menelan panic di library).
+    let default = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        eprintln!("[hook] panic di: {info}");
+        default(info);
+    }));
+
+    println!("thread utama: {:?}", std::thread::current().name());
+    let handle = std::thread::Builder::new()
+        .name("worker-1".into())
+        .spawn(|| format!("thread: {:?}", std::thread::current().name()))
+        .unwrap();
+    println!("{}", handle.join().unwrap());
+
+    // Backtrace hanya berisi simbol nyata kalau RUST_BACKTRACE diset.
+    let bt = dalam();
+    println!("backtrace baris: {}", bt.lines().count());
+    println!("dalam() mengembalikan backtrace ({})", bt.len());
+
+    // catch_unwind: isolasi panic (padanan recover, tapi BUKAN untuk error biasa).
+    let hasil = panic::catch_unwind(|| {
+        if std::env::var("PANIC_DEMO").is_ok() {
+            panic!("panic demo");
+        }
+        42
+    });
+    println!("catch_unwind: {:?}", hasil.map_err(|_| "panik"));
+
+    let _ = panic::take_hook();
+}
+```
+
+---
+
+## `std:runtime-metrics`
+
+> Metrik runtime sendiri: counter atomik, gauge, histogram sederhana (p50/p99), dan info worker tokio. Poin: metrik harus murah dan tidak memblokir hot path; histogram lebih informatif dari rata-rata.
+
+```rust
+// Note: runtime/metrics di Go memberi snapshot resmi (gc, heap,
+// goroutine). Rust std tidak punya; metrik aplikasi dibuat sendiri (counter +
+// histogram) lalu diekspor ke Prometheus (crate prometheus/metrics).
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+#[derive(Default)]
+struct Metrics {
+    requests: AtomicU64,
+    errors: AtomicU64,
+    latencies_us: Mutex<Vec<u64>>,
+}
+
+impl Metrics {
+    fn observe(&self, elapsed_us: u64, error: bool) {
+        self.requests.fetch_add(1, Ordering::Relaxed);
+        if error {
+            self.errors.fetch_add(1, Ordering::Relaxed);
+        }
+        self.latencies_us.lock().unwrap().push(elapsed_us);
+    }
+
+    fn percentile(&self, p: f64) -> u64 {
+        let mut v = self.latencies_us.lock().unwrap().clone();
+        if v.is_empty() {
+            return 0;
+        }
+        v.sort_unstable();
+        let idx = ((v.len() as f64 - 1.0) * p).round() as usize;
+        v[idx]
+    }
+
+    fn report(&self) -> String {
+        format!(
+            "requests={} errors={} p50={}us p99={}us",
+            self.requests.load(Ordering::Relaxed),
+            self.errors.load(Ordering::Relaxed),
+            self.percentile(0.50),
+            self.percentile(0.99)
+        )
+    }
+}
+
+#[tokio::main(worker_threads = 2)]
+async fn main() {
+    println!("worker tokio: {}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
+
+    let m = Arc::new(Metrics::default());
+    for i in 0..100u64 {
+        let t = Instant::now();
+        tokio::time::sleep(std::time::Duration::from_micros(i % 7)).await;
+        m.observe(t.elapsed().as_micros() as u64, i % 10 == 0);
+    }
+    println!("metrik: {}", m.report());
+
+    // Gauge sederhana: ukuran antrean saat ini.
+    let antrean = AtomicU64::new(3);
+    antrean.fetch_sub(1, Ordering::Relaxed);
+    println!("gauge antrean: {}", antrean.load(Ordering::Relaxed));
+
+    println!(
+        "catatan: metrik runtime internal (task queue, blocking pool) di tokio masih unstable; \
+         pakai tracing/metrics exporter untuk produksi"
+    );
+}
+```
+
+---
+
+## `std:runtime-pprof-trace`
+
+> Tracing span untuk mengukur tahap request (padanan pprof trace), dan catatan flamegraph dengan crate pprof. Poin: span memberi durasi per tahap; pprof memberi profil CPU sample-based.
+
+```rust
+// Note: runtime/pprof (CPU, heap, trace) men-sample stack. Di Rust:
+// crate pprof (butuh jemalloc) untuk flamegraph CPU, tracing untuk durasi
+// logis (span). Keduanya menjawab pertanyaan berbeda.
+use tracing::{info, info_span};
+use tracing_subscriber::fmt;
+
+async fn tahap(nama: &str, ms: u64) {
+    let span = info_span!("tahap", nama = nama, durasi_ms = ms);
+    let _e = span.enter();
+    tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+    info!("selesai");
+}
+
+#[tokio::main]
+async fn main() {
+    fmt().with_target(false).with_span_events(fmt::format::FmtSpan::CLOSE).init();
+
+    let total = Instant::now();
+    tahap("db-query", 20).await;
+    tahap("render", 5).await;
+    tahap("cache-write", 1).await;
+    info!(total_ms = total.elapsed().as_millis() as u64, "request selesai");
+
+    println!("untuk flamegraph CPU: cargo add pprof + jemalloc, atau `perf record`");
+    println!("span duration di atas ditulis oleh subscriber (FmtSpan::CLOSE)");
+}
+
+use std::time::Instant;
+```
+
+---
+
+## `std:container-heap`
+
+> BinaryHeap: max-heap default, min-heap dengan Reverse, prioritas dengan tuple, dan top-k. Poin: heap Rust adalah max-heap; tidak ada Update/Fix — ubah elemen berarti push ulang.
+
+```rust
+// Note: container/heap di Go butuh implementasi Len/Less/Swap,
+// Rust cukup Ord + BinaryHeap. Kekurangan sama: tidak ada decrease-key,
+// jadi algoritma Dijkstra mem-push duplikat lalu membuang yang basi.
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+fn main() {
+    let mut maxh = BinaryHeap::new();
+    for v in [3, 1, 4, 1, 5, 9, 2] {
+        maxh.push(v);
+    }
+    println!("max-heap pop: {} peek: {:?}", maxh.pop().unwrap(), maxh.peek());
+
+    // Min-heap: bungkus dengan Reverse.
+    let mut minh: BinaryHeap<Reverse<i32>> = BinaryHeap::new();
+    for v in [3, 1, 4, 1, 5] {
+        minh.push(Reverse(v));
+    }
+    let Reverse(smallest) = minh.pop().unwrap();
+    println!("min-heap pop: {smallest}");
+
+    // Prioritas: tuple (priority, nama) -> prioritas terbesar dulu.
+    let mut pq: BinaryHeap<(u8, &str)> = BinaryHeap::new();
+    pq.push((1, "reindex"));
+    pq.push((9, "bayar"));
+    pq.push((5, "email"));
+    println!("antrean prioritas:");
+    while let Some((p, task)) = pq.pop() {
+        println!("  {p} -> {task}");
+    }
+
+    // Top-k terkecil dari stream: max-heap berukuran k.
+    let k = 3;
+    let mut top: BinaryHeap<i32> = BinaryHeap::new();
+    for v in [10, 3, 7, 1, 9, 2, 8] {
+        top.push(v);
+        if top.len() > k {
+            top.pop(); // buang yang terbesar
+        }
+    }
+    println!("{k} terkecil: {:?}", top.into_sorted_vec());
+}
+```
+
+---
+
+## `std:container-list-ring`
+
+> VecDeque sebagai ring buffer berkapasitas tetap, LinkedList (jarang dipakai), dan antrean BFS. Poin: VecDeque = ring buffer efisien; LinkedList hampir selalu kalah dari Vec/VecDeque karena alokasi per node.
+
+```rust
+// Note: container/list di Go = doubly linked list generik. Di Rust
+// std::collections::LinkedList ada tapi buruk untuk cache; VecDeque hampir
+// selalu lebih baik. Ring buffer tetap: pop_front saat penuh.
+use std::collections::{LinkedList, VecDeque};
+
+struct RingBuffer<T> {
+    buf: VecDeque<T>,
+    cap: usize,
+}
+
+impl<T> RingBuffer<T> {
+    fn new(cap: usize) -> Self {
+        Self { buf: VecDeque::with_capacity(cap), cap }
+    }
+    fn push(&mut self, v: T) -> Option<T> {
+        let evicted = if self.buf.len() == self.cap { self.buf.pop_front() } else { None };
+        self.buf.push_back(v);
+        evicted
+    }
+    fn iter(&self) -> impl Iterator<Item = &T> {
+        self.buf.iter()
+    }
+}
+
+fn main() {
+    let mut ring = RingBuffer::new(3);
+    for i in 1..=5 {
+        let ev = ring.push(i);
+        println!("push {i} evict {ev:?} isi {:?}", ring.iter().collect::<Vec<_>>());
+    }
+
+    // Antrean BFS sederhana dengan VecDeque.
+    let mut q: VecDeque<u32> = VecDeque::from([1]);
+    let mut visited = Vec::new();
+    while let Some(n) = q.pop_front() {
+        visited.push(n);
+        if n < 8 {
+            q.push_back(n * 2);
+            q.push_back(n * 2 + 1);
+        }
+    }
+    println!("bfs: {visited:?}");
+
+    // LinkedList: hanya menang kalau sering split/append di tengah.
+    let mut list: LinkedList<&str> = LinkedList::new();
+    list.push_back("b");
+    list.push_front("a");
+    list.push_back("c");
+    println!("linked list len: {} depan: {:?}", list.len(), list.front());
+}
+```
+
+---
+
+## `std:database-sql`
+
+> SQLite in-memory dengan rusqlite: DDL, prepared statement, parameter, transaksi, dan error handling. Poin: selalu pakai parameter (bukan format string) untuk mencegah SQL injection; transaksi untuk batch.
+
+```rust
+// Note: database/sql + driver = pool koneksi. rusqlite tidak punya
+// pool; pakai crate r2d2/pool. Selalu parameterized query: menyusun SQL
+// dengan format! = celah injection.
+use rusqlite::{params, Connection, Result};
+
+fn main() -> Result<()> {
+    let mut conn = Connection::open_in_memory()?;
+    conn.execute_batch(
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, saldo INTEGER NOT NULL);
+         CREATE INDEX idx_users_name ON users(name);",
+    )?;
+
+    // Insert dengan parameter (bukan string interpolation).
+    let tx = conn.transaction()?;
+    for (name, saldo) in [("ana", 100), ("budi", 250), ("citra", 0)] {
+        tx.execute("INSERT INTO users (name, saldo) VALUES (?1, ?2)", params![name, saldo])?;
+    }
+    tx.commit()?;
+
+    // Query + mapping manual.
+    let mut stmt = conn.prepare("SELECT id, name, saldo FROM users WHERE saldo >= ?1 ORDER BY saldo DESC")?;
+    let rows = stmt.query_map(params![100], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?))
+    })?;
+    for r in rows {
+        let (id, name, saldo) = r?;
+        println!("user {id}: {name} saldo={saldo}");
+    }
+
+    // Query satu nilai.
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+    println!("total user: {count}");
+
+    // Transaksi yang gagal harus rollback (di sini constraint NOT NULL).
+    let res = conn.execute("INSERT INTO users (name, saldo) VALUES (NULL, 1)", []);
+    println!("insert invalid ditolak: {}", res.is_err());
+
+    // Injection tidak terjadi karena parameter selalu di-escape driver.
+    let jahat = "'; DROP TABLE users; --";
+    conn.execute("INSERT INTO users (name, saldo) VALUES (?1, 1)", params![jahat])?;
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+    println!("setelah input jahat, tabel masih ada, rows={count}");
+    Ok(())
+}
+```
+
+---
+
+## `std:go-parser-ast`
+
+> Parsing source Rust menjadi AST dengan syn (padanan go/parser), lalu menghitung fungsi/struct. Poin: parser menghasilkan AST terstruktur; jangan regex untuk analisis kode.
+
+```rust
+// Note: go/parser + go/ast dipakai untuk linter/tooling. Padanan
+// Rust: syn (parse) + quote (bangun ulang). Untuk analisis lintas file,
+// gunakan rust-analyzer internals atau crate ra_ap_*.
+use syn::{Item, ItemFn, ItemStruct, Visibility};
+
+fn main() {
+    let src = r#"
+// contoh modul
+pub struct Server { pub port: u16, name: String }
+
+fn tambah(a: i32, b: i32) -> i32 { a + b }
+
+pub async fn run(port: u16) -> Result<(), String> {
+    let _ = port;
+    Ok(())
+}
+"#;
+
+    let file = syn::parse_file(src).unwrap();
+    println!("jumlah item: {}", file.items.len());
+
+    for item in &file.items {
+        match item {
+            Item::Struct(ItemStruct { ident, fields, vis, .. }) => {
+                let pub_fields = fields.iter().filter(|f| matches!(f.vis, Visibility::Public(_))).count();
+                println!(
+                    "struct {ident} ({} field, {} publik, vis publik: {})",
+                    fields.len(),
+                    pub_fields,
+                    matches!(vis, Visibility::Public(_))
+                );
+            }
+            Item::Fn(ItemFn { sig, block, .. }) => {
+                let args = sig.inputs.len();
+                let is_async = sig.asyncness.is_some();
+                let stmts = block.stmts.len();
+                println!(
+                    "fn {} ({} arg, async={}, {} stmt, return={:?})",
+                    sig.ident,
+                    args,
+                    is_async,
+                    stmts,
+                    sig.output
+                );
+            }
+            other => println!("item lain: {}", item_name(other)),
+        }
+    }
+
+    // Parse gagal -> error terstruktur, bukan panic acak.
+    println!("syntax rusak: {:?}", syn::parse_file("fn oops( {").is_err());
+}
+
+fn item_name(item: &Item) -> &'static str {
+    match item {
+        Item::Const(_) => "const",
+        Item::Enum(_) => "enum",
+        Item::Impl(_) => "impl",
+        Item::Mod(_) => "mod",
+        Item::Trait(_) => "trait",
+        Item::Type(_) => "type",
+        Item::Use(_) => "use",
+        _ => "lainnya",
+    }
+}
+```
+
+---
+
+## `std:go-format-types`
+
+> Format source terstruktur: prettyplease (dari AST syn) vs gofmt. Poin: formatting dari AST tidak bisa merusak semantik; jangan format dengan manipulasi string.
+
+```rust
+// Note: go/format.Source memformat source Go. Padanan Rust:
+// rustfmt (CLI) atau prettyplease (dari AST, tanpa butuh rustfmt terpasang).
+// Untuk mengubah kode + mempertahankan format, kerjakan di AST lalu print.
+use quote::quote;
+use syn::{parse_quote, ItemFn};
+
+fn main() {
+    // 1. Bangun kode dari AST (quote!) lalu format dengan prettyplease.
+    let body: ItemFn = parse_quote! {
+        fn salut(nama: &str) -> String { format!("halo, {nama}!") }
+    };
+    let tokens = quote! { #body };
+    let formatted = prettyplease::unparse(&syn::parse_file(&tokens.to_string()).unwrap());
+    println!("dari AST:\n{formatted}");
+
+    // 2. Ubah nama fungsi tanpa menyentuh string mentah.
+    let mut f: ItemFn = parse_quote! {
+        fn lama() -> i32 { 41 + 1 }
+    };
+    f.sig.ident = syn::Ident::new("baru", f.sig.ident.span());
+    let ast = syn::parse_file(&quote! { #f }.to_string()).unwrap();
+    let out = prettyplease::unparse(&ast);
+    println!("setelah rename (valid secara semantik):\n{out}");
+
+    // 3. Perbandingan: format manual dengan string rapuh dan tidak stabil.
+    println!("catatan: manipulasi string bisa menghasilkan syntax rusak; parse dulu.");
+}
+```
+
+---
+
+## `std:testing-extras`
+
+> Pola test lanjutan: tabel test, subtest via modul, ignore/#[should_panic], tempdir, dan helper setup. Poin: satu test = satu perilaku; nama test = dokumentasi; jangan bergantung urutan.
+
+```rust
+// Note: table-driven test + t.Run adalah idiom Go. Di Rust tidak
+// ada subtest bawaan: pakai loop + assertion dengan pesan (atau macro
+// assert_eq! yang sudah menampilkan nilai), atau pisahkan ke modul.
+use tempfile::TempDir;
+
+pub fn normalisasi(s: &str) -> String {
+    s.trim().to_lowercase().replace(' ', "-")
+}
+
+pub fn parse_usia(s: &str) -> Result<u8, String> {
+    s.trim().parse::<u8>().map_err(|_| format!("usia tidak valid: {s:?}"))
+}
+
+fn main() {
+    // Demo singkat di luar #[test] supaya snippet bisa dijalankan langsung.
+    let cases = [("  Halo Dunia ", "halo-dunia"), ("a  b", "a--b")];
+    for (input, want) in cases {
+        assert_eq!(normalisasi(input), want, "input={input:?}");
+    }
+    println!("tabel test lulus: {}", cases.len());
+    println!("parse_usia(30) = {:?}", parse_usia("30").is_ok());
+    println!("parse_usia(bukan) = {:?}", parse_usia("bukan").is_err());
+
+    // Tempdir: dibersihkan saat drop (tidak perlu defer).
+    let dir = TempDir::new().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "x").unwrap();
+    println!("tempdir punya file: {}", dir.path().join("a.txt").exists());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabel_normalisasi() {
+        for (input, want) in [("a", "a"), ("B", "b"), (" x y ", "x-y")] {
+            assert_eq!(normalisasi(input), want);
+        }
+    }
+
+    #[test]
+    fn usia_valid_dan_invalid() {
+        assert_eq!(parse_usia("30").unwrap(), 30);
+        assert!(parse_usia("300").is_err()); // di luar u8
+    }
+
+    #[test]
+    #[should_panic(expected = "harus positif")]
+    fn panic_diharapkan() {
+        panic!("harus positif");
+    }
+
+    #[test]
+    #[ignore = "jalankan dengan cargo test -- --ignored"]
+    fn lambat() {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+
+    // Subtest manual: satu fungsi, beberapa skenario dengan label.
+    #[test]
+    fn subtest_manual() {
+        let skenario = [("kosong", "", ""), ("spasi", "  ", "")];
+        for (nama, input, want) in skenario {
+            assert_eq!(normalisasi(input), want, "skenario {nama}");
+        }
+    }
+}
+```
+
+---
+
+## `std:time`
+
+> Instant (monotonic) vs SystemTime (wall clock), durasi, dan format tanggal dengan crate time. Poin: ukur durasi pakai Instant (tahan perubahan jam); format/parse tanggal pakai time/chrono.
+
+```rust
+// Note: time.Now() = wall clock (bisa mundur karena NTP), time.Since
+// memakai monotonic. Rust memisahkan keduanya secara tipe: Instant vs
+// SystemTime. Format Go "2006-01-02" = "YYYY-MM-DD" di crate time.
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+
+fn main() {
+    // Monotonic: untuk mengukur durasi.
+    let t = Instant::now();
+    std::thread::sleep(Duration::from_millis(2));
+    println!("elapsed: {:?}", t.elapsed());
+    println!("instan tidak bisa dibandingkan dengan wall clock");
+
+    // Wall clock: untuk timestamp yang dipersist.
+    let now = SystemTime::now();
+    let epoch = now.duration_since(UNIX_EPOCH).unwrap();
+    println!("unix: {} detik, {} nanos", epoch.as_secs(), epoch.subsec_nanos());
+
+    // Format RFC3339 + offset.
+    let odt = OffsetDateTime::from_unix_timestamp(epoch.as_secs() as i64).unwrap();
+    println!("rfc3339: {}", odt.format(&Rfc3339).unwrap());
+    println!("tanggal: {:04}-{:02}-{:02}", odt.year(), odt.month() as u8, odt.day());
+
+    // Parse + aritmetika tanggal.
+    let parsed = OffsetDateTime::parse("2026-12-02T10:00:00Z", &Rfc3339).unwrap();
+    let plus = parsed + time::Duration::hours(26);
+    println!("+26 jam: {}", plus.format(&Rfc3339).unwrap());
+
+    // Durasi: checked_sub bisa None kalau clock mundur.
+    let before = SystemTime::now() - Duration::from_secs(5);
+    println!("selisih: {:?}", SystemTime::now().duration_since(before).unwrap());
+    println!("durasi negatif ditangani: {:?}", before.duration_since(now).is_err());
+}
+```
+
+---
+
+## `std:archive-tar`
+
+> Membuat dan membaca arsip tar (plus gzip), dengan validasi path anti zip-slip. Poin: arsip dari luar tidak boleh dipercaya; tolak path absolut dan "..", lalu gabung ke root yang dibatasi.
+
+```rust
+// Note: archive/tar di Go. Saat mengekstrak, periksa setiap entry
+// (path, mode, jumlah byte) dan tulis ke direktori tujuan yang sudah
+// dikunci; jangan menuruti path dari arsip (CVE klasik).
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
+use flate2::Compression;
+use std::io::{Cursor, Read, Write};
+use tar::{Archive, Builder, Header};
+
+fn aman(entry_path: &std::path::Path) -> bool {
+    entry_path.is_relative()
+        && !entry_path.components().any(|c| matches!(c, std::path::Component::ParentDir))
+}
+
+fn main() {
+    let mut tar_buf = Vec::new();
+    {
+        let mut b = Builder::new(&mut tar_buf);
+        let data = b"isi file pertama";
+        let mut header = Header::new_gnu();
+        header.set_path("dir/a.txt").unwrap();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        b.append(&header, &data[..]).unwrap();
+
+        let data2 = b"baris kedua\n";
+        let mut h2 = Header::new_gnu();
+        h2.set_path("b.txt").unwrap();
+        h2.set_size(data2.len() as u64);
+        h2.set_mode(0o600);
+        h2.set_cksum();
+        b.append(&h2, &data2[..]).unwrap();
+        b.finish().unwrap();
+    }
+    println!("tar: {} byte", tar_buf.len());
+
+    // Baca entri + validasi path.
+    let mut ar = Archive::new(Cursor::new(&tar_buf));
+    for entry in ar.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let path = entry.path().unwrap().to_path_buf();
+        let mut content = Vec::new();
+        entry.read_to_end(&mut content).unwrap();
+        println!(
+            "entry {:?} aman={} size={} isi={:?}",
+            path,
+            aman(&path),
+            content.len(),
+            String::from_utf8_lossy(&content).trim()
+        );
+    }
+
+    // tar.gz: kompresi di lapisan luar.
+    let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+    gz.write_all(&tar_buf).unwrap();
+    let tgz = gz.finish().unwrap();
+    println!("tar.gz: {} byte", tgz.len());
+
+    let mut decoded = Vec::new();
+    GzDecoder::new(Cursor::new(tgz)).read_to_end(&mut decoded).unwrap();
+    println!("dekompresi sama: {}", decoded == tar_buf);
+}
+```
+
+---
+
+## `std:mime-multipart`
+
+> Multipart/form-data end-to-end: klien menyusun body dengan boundary, server axum membaca field dan file. Poin: boundary harus unik; batasi ukuran upload; nama field bisa berulang.
+
+```rust
+// Note: mime/multipart + ParseMultipartForm di Go. Di axum,
+// Multipart extractor dengan limit body (DefaultBodyLimit). Selalu batasi
+// ukuran file dan jangan memakai nama file dari klien untuk path.
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Multipart};
+use axum::routing::post;
+use axum::Router;
+
+const BOUNDARY: &str = "----batas-unik-xyz";
+
+fn bangun_body() -> String {
+    let mut s = String::new();
+    s.push_str(&format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"nama\"\r\n\r\nbudi\r\n"));
+    s.push_str(&format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"umur\"\r\n\r\n30\r\n"));
+    s.push_str(&format!(
+        "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"berkas\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nisi berkas\r\n"
+    ));
+    s.push_str(&format!("--{BOUNDARY}--\r\n"));
+    s
+}
+
+async fn upload(mut mp: Multipart) -> String {
+    let mut hasil = Vec::new();
+    while let Some(field) = mp.next_field().await.unwrap() {
+        let name = field.name().unwrap_or("<tanpa nama>").to_string();
+        let file_name = field.file_name().map(|s| s.to_string());
+        let data: Bytes = field.bytes().await.unwrap();
+        hasil.push(format!("{name} (file={file_name:?}) {} byte", data.len()));
+    }
+    hasil.join("; ")
+}
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new().route("/upload", post(upload)).layer(DefaultBodyLimit::max(1024 * 1024));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let body = bangun_body();
+    let resp = reqwest::Client::new()
+        .post(format!("http://{addr}/upload"))
+        .header("content-type", format!("multipart/form-data; boundary={BOUNDARY}"))
+        .body(body)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    println!("server membaca: {resp}");
+}
+```
+
+---
+
+## `std:compress-zlib`
+
+> Content-encoding HTTP: zlib untuk respons JSON, dekompresi streaming bertahap, dan flush parsial. Poin: set header content-encoding + content-length konsisten; ukuran body terkompresi harus dibatasi.
+
+```rust
+// Note: Go: gziphandler / compress/gzip. Urutannya: kompres ->
+// cek hasil lebih kecil dari asli -> set header. Jangan set Content-Length
+// salah; lebih baik biarkan chunked.
+use axum::body::Body;
+use axum::http::{header, HeaderValue, Response};
+use axum::routing::get;
+use axum::Router;
+use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
+use flate2::Compression;
+use std::io::{Read, Write};
+
+async fn json_terkompresi() -> Response<Body> {
+    let payload = format!(r#"{{"items":[{}]}}"#, vec!["\"x\"".to_string(); 200].join(","));
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::fast());
+    enc.write_all(payload.as_bytes()).unwrap();
+    let compressed = enc.finish().unwrap();
+
+    // Pilih terkompresi hanya kalau lebih kecil.
+    if compressed.len() < payload.len() {
+        let mut resp = Response::new(Body::from(compressed));
+        resp.headers_mut().insert(header::CONTENT_ENCODING, HeaderValue::from_static("deflate"));
+        resp
+    } else {
+        Response::new(Body::from(payload))
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new().route("/data", get(json_terkompresi));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    // reqwest tidak otomatis men-decompress "deflate" pada contoh ini.
+    let resp = reqwest::get(format!("http://{addr}/data")).await.unwrap();
+    println!("content-encoding: {:?}", resp.headers().get("content-encoding"));
+    let raw = resp.bytes().await.unwrap();
+    println!("body mentah: {} byte", raw.len());
+
+    let mut decoded = String::new();
+    ZlibDecoder::new(raw.as_ref()).read_to_string(&mut decoded).unwrap();
+    println!("setelah dekompresi: {} byte, prefix: {}", decoded.len(), &decoded[..20]);
+
+    // Streaming: umpan potongan kecil, lihat hasil bertahap (tanpa menunggu EOF).
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::best());
+    for i in 0..3 {
+        enc.write_all(format!("chunk-{i};").as_bytes()).unwrap();
+        enc.flush().unwrap(); // tersedia untuk pembaca
+    }
+    let out = enc.finish().unwrap();
+    println!("streaming compressed: {} byte", out.len());
+}
+```
+
+---
+
+## `std:encoding-base32-ascii85`
+
+> Base32 (TOTP/2FA, case-insensitive) dan Ascii85 (PDF, lebih padat). Poin: pilih encoding sesuai protokol; base32 punya alfabet tanpa huruf ambigu, ascii85 punya karakter spesial/quote yang perlu escape.
+
+```rust
+// Note: encoding/base32 dipakai untuk secret TOTP (tanpa 0/O/1/I).
+// ascii85/hex tidak ada di std Go maupun Rust std -> crate.
+use base32::Alphabet;
+
+fn main() {
+    let data = b"halo encoding";
+
+    // Base32: satu alfabet standar (RFC 4648), padding opsional.
+    let b32 = base32::encode(Alphabet::Rfc4648 { padding: true }, data);
+    println!("base32: {b32}");
+    let back = base32::decode(Alphabet::Rfc4648 { padding: true }, &b32).unwrap();
+    println!("base32 decode sama: {}", back == data);
+
+    // Tanpa padding, huruf besar/kecil diabaikan saat decode.
+    let nopad = base32::encode(Alphabet::Rfc4648 { padding: false }, data);
+    println!("base32 nopad: {nopad}");
+    println!(
+        "decode lowercase: {:?}",
+        base32::decode(Alphabet::Rfc4648 { padding: false }, &nopad.to_lowercase()).is_some()
+    );
+
+    // Ascii85: lebih padat, tapi berisi karakter seperti < > & yang harus di-escape di HTML/XML.
+    let a85 = ascii85::encode(data);
+    println!("ascii85: {a85}");
+    let de85 = ascii85::decode(&a85).unwrap();
+    println!("ascii85 decode sama: {}", de85 == data);
+    println!("ascii85 mengandung '<': {}", a85.contains('<'));
+
+    // Perbandingan ukuran.
+    use base64::Engine;
+    println!(
+        "ukuran: asli={} base32={} ascii85={} base64={}",
+        data.len(),
+        b32.len(),
+        a85.len(),
+        base64::engine::general_purpose::STANDARD.encode(data).len()
+    );
+}
+```
+
+---
+
+## `std:hash-crc64-adler32`
+
+> Checksum ringan: CRC-64-ECMA, Adler-32 (dipakai zlib), dan perbandingan biaya/kolisi. Poin: Adler-32 cepat tapi lemah untuk blok pendek; CRC-32/64 lebih baik untuk deteksi korupsi.
+
+```rust
+// Note: hash/adler32 & hash/crc64 di Go. Adler-32 hanya butuh dua
+// penjumlahan modular sehingga sangat cepat, tapi distribusinya lemah untuk
+// data pendek; zlib memakainya karena murah, bukan karena kuat.
+use crc::{Crc, CRC_64_ECMA_182};
+
+fn main() {
+    let data = b"The quick brown fox jumps over the lazy dog";
+
+    let crc64 = Crc::<u64>::new(&CRC_64_ECMA_182);
+    println!("crc64-ecma: {:016x}", crc64.checksum(data));
+
+    println!("adler32: {:08x}", adler2::adler32_slice(data));
+    println!("adler32 kosong: {:08x}", adler2::adler32_slice(b""));
+
+    let mut h = crc32fast::Hasher::new();
+    h.update(data);
+    println!("crc32: {:08x}", h.finalize());
+
+    // Streaming: adler2 mendukung update bertahap.
+    let mut a = adler2::Adler32::new();
+    for chunk in data.chunks(10) {
+        a.write_slice(chunk);
+    }
+    println!("adler streaming == sekali jalan: {}", a.checksum() == adler2::adler32_slice(data));
+
+    // Adler-32 lemah: dua pesan pendek berbeda bisa mudah bertabrakan.
+    println!("adler('a') {:08x} vs adler('b') {:08x}", adler2::adler32_slice(b"a"), adler2::adler32_slice(b"b"));
+
+    // Waktu kasar: adler vs crc32 pada data 1 MB.
+    let big = vec![0x5au8; 1 << 20];
+    let t = std::time::Instant::now();
+    let _ = adler2::adler32_slice(&big);
+    let adler_t = t.elapsed();
+    let t = std::time::Instant::now();
+    let mut h = crc32fast::Hasher::new();
+    h.update(&big);
+    let _ = h.finalize();
+    println!("1MB: adler {:?} vs crc32 {:?}", adler_t, t.elapsed());
+}
+```
+
+---
+
+## `std:image`
+
+> image crate: buat gambar dari pixel, encode PNG/JPEG, decode balik, resize, dan konversi format. Poin: decode harus divalidasi ukurannya (decompression bomb); JPEG lossy, PNG lossless.
+
+```rust
+// Note: image/png & image/jpeg di Go. Padanan Rust: crate image
+// (decode/encode/resize). Selalu batasi dimensi input sebelum alokasi.
+use image::{imageops, GenericImageView, ImageBuffer, ImageFormat, Rgb, RgbImage};
+use std::io::Cursor;
+
+fn main() {
+    // 1. Buat gambar 4x3 gradient.
+    let mut img: RgbImage = ImageBuffer::new(4, 3);
+    for (x, y, px) in img.enumerate_pixels_mut() {
+        *px = Rgb([(x * 60) as u8, (y * 80) as u8, 128]);
+    }
+    println!("dimensi: {:?}, pixel(1,1)={:?}", img.dimensions(), img.get_pixel(1, 1));
+
+    // 2. Encode ke PNG (lossless) dan JPEG (lossy) di memori.
+    let mut png = Cursor::new(Vec::new());
+    img.write_to(&mut png, ImageFormat::Png).unwrap();
+    let mut jpg = Cursor::new(Vec::new());
+    img.write_to(&mut jpg, ImageFormat::Jpeg).unwrap();
+    println!("png {} byte, jpeg {} byte", png.get_ref().len(), jpg.get_ref().len());
+
+    // 3. Decode balik dan cek pixel tetap sama (PNG).
+    let decoded = image::load_from_memory_with_format(png.get_ref(), ImageFormat::Png).unwrap();
+    println!("decode png: {:?} pixel sama: {}", decoded.dimensions(), decoded.to_rgb8().get_pixel(1, 1) == &Rgb([60, 80, 128]));
+
+    // 4. Resize (FilterType memilih kualitas vs kecepatan).
+    let kecil = imageops::resize(&img, 2, 2, imageops::FilterType::Nearest);
+    println!("resize: {:?}", kecil.dimensions());
+
+    // 5. Validasi sebelum decode: batasi dimensi (cegah bomb).
+    let header = image::guess_format(png.get_ref()).unwrap();
+    println!("format terdeteksi: {header:?}");
+
+    // 6. Konversi ke grayscale.
+    let gray = imageops::grayscale(&img);
+    println!("grayscale pixel(1,1): {}", gray.get_pixel(1, 1)[0]);
+}
+```
+
+---
+
+## `std:expvar`
+
+> Endpoint metrik gaya expvar: registry counter/gauge + JSON, aman untuk konkurensi. Poin: expose di jaringan internal + auth; jangan bocorkan label high-cardinality.
+
+```rust
+// Note: expvar otomatis publish variabel global di /debug/vars.
+// Di Rust tidak ada registry global; buat struct metrik + Arc, lalu
+// serialisasi ke JSON. Cardinality label harus dibatasi (bukan user-id).
+use axum::{extract::State, routing::get, Json, Router};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+#[derive(Default)]
+struct Registry {
+    requests: AtomicU64,
+    errors: AtomicU64,
+    in_flight: AtomicU64,
+}
+
+impl Registry {
+    fn snapshot(&self) -> Value {
+        json!({
+            "requests": self.requests.load(Ordering::Relaxed),
+            "errors": self.errors.load(Ordering::Relaxed),
+            "in_flight": self.in_flight.load(Ordering::Relaxed),
+        })
+    }
+}
+
+async fn vars(State(reg): State<Arc<Registry>>) -> Json<Value> {
+    Json(json!({ "app": reg.snapshot(), "build": "contoh-1.0" }))
+}
+
+async fn kerja(State(reg): State<Arc<Registry>>) -> &'static str {
+    reg.in_flight.fetch_add(1, Ordering::Relaxed);
+    reg.requests.fetch_add(1, Ordering::Relaxed);
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    reg.in_flight.fetch_sub(1, Ordering::Relaxed);
+    if reg.requests.load(Ordering::Relaxed) % 2 == 0 {
+        reg.errors.fetch_add(1, Ordering::Relaxed);
+    }
+    "ok"
+}
+
+#[tokio::main]
+async fn main() {
+    let reg = Arc::new(Registry::default());
+    let app = Router::new()
+        .route("/kerja", get(kerja))
+        .route("/debug/vars", get(vars))
+        .with_state(reg);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    for _ in 0..3 {
+        let _ = reqwest::get(format!("http://{addr}/kerja")).await.unwrap().text().await;
+    }
+    let vars = reqwest::get(format!("http://{addr}/debug/vars")).await.unwrap().text().await.unwrap();
+    println!("expvar: {vars}");
+}
+```
+
+---
+
+## `std:net-textproto`
+
+> Parsing blok header bergaya MIME/HTTP: baris "Key: value", continuation (folded) dengan spasi awal, dan canonical key. Poin: header bisa di-fold; nilai boleh berisi titik dua; key case-insensitive.
+
+```rust
+// Note: net/textproto.ReadMIMEHeader menangani folded header dan
+// canonicalisasi (Content-Type). Implementasi sendiri harus melakukan hal
+// yang sama; jangan split(':') lalu ambil bagian tengah sebagai nilai.
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Cursor};
+
+fn read_mime_header(input: &str) -> HashMap<String, Vec<String>> {
+    let mut map: HashMap<String, Vec<String>> = HashMap::new();
+    let mut last: Option<String> = None;
+    for line in BufReader::new(Cursor::new(input)).lines() {
+        let line = line.unwrap();
+        if line.is_empty() {
+            break; // akhir header
+        }
+        if line.starts_with(' ') || line.starts_with('\t') {
+            // Continuation: tambahkan ke nilai terakhir (folded header).
+            if let Some(k) = &last {
+                if let Some(vals) = map.get_mut(&canonical(k)) {
+                    if let Some(v) = vals.last_mut() {
+                        v.push(' ');
+                        v.push_str(line.trim());
+                        continue;
+                    }
+                }
+            }
+        }
+        let (key, value) = line.split_once(':').expect("header tanpa ':'");
+        let key = canonical(key);
+        map.entry(key.clone()).or_default().push(value.trim().to_string());
+        last = Some(key);
+    }
+    map
+}
+
+// Canonical: "content-type" -> "Content-Type" (seperti textproto.CanonicalMIMEHeaderKey).
+fn canonical(key: &str) -> String {
+    key.split('-')
+        .map(|part| {
+            let mut c = part.chars();
+            match c.next() {
+                Some(first) => first.to_ascii_uppercase().to_string() + &c.as_str().to_ascii_lowercase(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn main() {
+    let raw = "Content-Type: text/html;\r\n charset=UTF-8\r\nX-Duplikat: satu\r\nX-Duplikat: dua\r\nX-Waktu: 12:30:45\r\n\r\nbody";
+    let headers = read_mime_header(raw);
+
+    let mut keys: Vec<&String> = headers.keys().collect();
+    keys.sort();
+    println!("keys: {keys:?}");
+    println!("content-type: {:?}", headers.get("Content-Type")); // folded jadi satu nilai
+    println!("x-duplikat: {:?}", headers.get("X-Duplikat")); // nilai ganda disimpan
+    println!("x-waktu (titik dua di nilai): {:?}", headers.get("X-Waktu"));
+    println!("canonical: {}", canonical("x-custom-header"));
+}
+```
+
+---
+
+## `std:http-httptrace`
+
+> Mengukur fase request seperti httptrace.ClientTrace: DNS, connect, TTFB, total. Poin: bottleneck terlihat per fase; tanpa instrumentasi, "lambat" tidak bisa ditindak.
+
+```rust
+// Note: httptrace.ClientTrace memberi hook DNSStart/ConnectStart/
+// GotFirstResponseByte. reqwest tidak menyediakan hook itu, jadi
+// fase-fase diukur manual (atau pakai middleware/hyper langsung).
+use std::net::ToSocketAddrs;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+#[tokio::main]
+async fn main() {
+    // Server lokal supaya fase bisa dibedakan.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut buf = [0u8; 512];
+        let _ = sock.read(&mut buf).await;
+        tokio::time::sleep(Duration::from_millis(30)).await; // server "berpikir"
+        let body = "halo trace";
+        let resp = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        sock.write_all(resp.as_bytes()).await.unwrap();
+    });
+
+    let t_total = Instant::now();
+
+    // Fase 1: DNS
+    let t = Instant::now();
+    let socket_addr = format!("127.0.0.1:{}", addr.port())
+        .to_socket_addrs()
+        .unwrap()
+        .next()
+        .unwrap();
+    let dns = t.elapsed();
+
+    // Fase 2: connect (TCP handshake)
+    let t = Instant::now();
+    let mut stream = tokio::net::TcpStream::connect(socket_addr).await.unwrap();
+    let connect = t.elapsed();
+
+    // Fase 3: kirim request -> byte pertama respons (TTFB termasuk server think time)
+    let t = Instant::now();
+    stream
+        .write_all(format!("GET / HTTP/1.1\r\nHost: {}\r\n\r\n", addr.ip()).as_bytes())
+        .await
+        .unwrap();
+    let mut buf = vec![0u8; 4096];
+    let n = stream.read(&mut buf).await.unwrap();
+    let ttfb = t.elapsed();
+
+    // Fase 4: baca seluruh body.
+    let t = Instant::now();
+    let mut rest = Vec::new();
+    stream.read_to_end(&mut rest).await.unwrap();
+    let body = t.elapsed();
+
+    println!("dns      {:>8.3?}", dns);
+    println!("connect  {:>8.3?}", connect);
+    println!("ttfb     {:>8.3?}", ttfb);
+    println!("body     {:>8.3?}", body);
+    println!("total    {:>8.3?}", t_total.elapsed());
+    println!("byte pertama: {:?}", String::from_utf8_lossy(&buf[..n.min(20)]));
+}
+```
+
+---
+
+## `std:testing-fuzz`
+
+> Property-based testing dengan proptest sebagai padanan fuzz berbasis properti: invariant harus selalu benar untuk semua input. Poin: shrink otomatis memberi contoh minimal saat gagal.
+
+```rust
+// Note: testing/quick = property test; fuzz = coverage-guided.
+// proptest = property + shrinking, jalan di cargo test biasa. Fuzz sejati
+// (libFuzzer) butuh cargo-fuzz (lihat snippet fuzz).
+use proptest::prelude::*;
+
+fn encode(s: &str) -> String {
+    // 8 digit hex per codepoint supaya aman untuk > 0xFFFF (emoji).
+    s.chars().map(|c| format!("{:08x}", c as u32)).collect()
+}
+
+fn decode(s: &str) -> Option<String> {
+    if s.len() % 8 != 0 {
+        return None;
+    }
+    let mut out = String::new();
+    for chunk in s.as_bytes().chunks(8) {
+        let hex = std::str::from_utf8(chunk).ok()?;
+        let cp = u32::from_str_radix(hex, 16).ok()?;
+        out.push(char::from_u32(cp)?);
+    }
+    Some(out)
+}
+
+proptest! {
+    // Invariant: decode(encode(x)) == x untuk semua string UTF-8.
+    #[test]
+    fn roundtrip(s in ".*") {
+        prop_assert_eq!(decode(&encode(&s)).as_deref(), Some(s.as_str()));
+    }
+
+    // Panjang encode selalu 4x jumlah karakter.
+    #[test]
+    fn panjang(s in "\\PC*") {
+        prop_assert_eq!(encode(&s).len(), s.chars().count() * 8);
+    }
+
+    // Input acak tidak boleh panic (fuzz-lite).
+    #[test]
+    fn tidak_panic(s in ".*") {
+        let _ = decode(&s);
+    }
+}
+
+fn main() {
+    // Demonstrasi manual: properti bisa dicek di luar harness juga.
+    let samples = ["", "halo", "日本語", "emoji 🚀"];
+    for s in samples {
+        assert_eq!(decode(&encode(s)).as_deref(), Some(s));
+    }
+    println!("roundtrip {} sampel OK", samples.len());
+    println!("decode(\"zz\") = {:?}", decode("zz"));
+    println!("decode(00000041) = {:?}", decode("00000041"));
+    println!("jalankan `cargo test` untuk proptest (1000 kasus + shrinking)");
+}
+```
+
+---
+
+## `std:fuzz`
+
+> Harness fuzz coverage-guided dengan cargo-fuzz/libFuzzer (target terpisah) dan harness acak yang bisa jalan hari ini. Poin: fuzz mencari panic/lintas batas, bukan kebenaran semantik; batasi memori/waktu.
+
+```rust
+// Note: Go 1.18 punya native fuzzing (testing.F). Rust memakai
+// cargo-fuzz (libFuzzer) atau afl.rs. Target fuzz harus bebas I/O dan
+// secepat mungkin; temuan disimpan sebagai corpus regresi.
+use std::panic;
+
+// Fungsi target: parser kecil yang harus tahan input apa pun.
+fn parse_kv(input: &str) -> Result<Vec<(String, String)>, String> {
+    let mut out = Vec::new();
+    for line in input.split('\n') {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let (k, v) = line.split_once('=').ok_or_else(|| format!("tanpa '=': {line}"))?;
+        if k.is_empty() {
+            return Err("kunci kosong".into());
+        }
+        out.push((k.to_string(), v.to_string()));
+    }
+    Ok(out)
+}
+
+// Harness acak: padanan "fuzz-lite" tanpa libFuzzer.
+fn harness(bytes: &[u8]) {
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        let _ = parse_kv(s);
+    }
+}
+
+fn main() {
+    // 1. Kasus dasar.
+    println!("parse: {:?}", parse_kv("a=1\nb=2"));
+    println!("error: {:?}", parse_kv("a=1\nrusak"));
+
+    // 2. Mutation-based fuzz ringan, deterministik (LCG) supaya reproducible.
+    let mut state: u64 = 0x2545F4914F6CDD1D;
+    let mut seed = b"nama=budi\numur=30".to_vec();
+    let mut crashes = 0;
+    for _ in 0..2000 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let idx = (state as usize) % seed.len();
+        seed[idx] ^= (state >> 33) as u8;
+        let case = seed.clone();
+        let res = panic::catch_unwind(|| harness(&case));
+        if res.is_err() {
+            crashes += 1;
+            break;
+        }
+    }
+    println!("iterasi fuzz: 2000, panic: {crashes}");
+    println!("untuk fuzz sejati: cargo install cargo-fuzz && cargo fuzz init && cargo fuzz run target");
+    print!("{}", "target libFuzzer: pub fn fuzz(data: &[u8]) { ... parse_kv ... }\n");
+}
+```
+

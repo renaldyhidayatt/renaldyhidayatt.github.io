@@ -1,0 +1,635 @@
+---
+title: "MySQL 8.4 — Cheat Sheet"
+description: "MySQL 8.4 LTS commands: DDL and data types, indexes (composite/functional/prefix/invisible/FULLTEXT), EXPLAIN ANALYZE, query optimization and hints, transactions and locking (FOR UPDATE SKIP LOCKED/NOWAIT), partitioning, JSON, window functions and CTEs, full-text search, replication and GTID, users and roles, backup, and monitoring."
+date: "2026-12-13"
+created_at: "2026-12-13"
+updated_at: "2026-12-13"
+status: "verified"
+version: "MySQL 8.4 LTS"
+order: 4.2
+tags:
+  - mysql
+  - database
+  - backend
+---
+
+# MySQL 8.4 — Cheat Sheet
+
+> Target: **MySQL 8.4 LTS** with InnoDB. Commands only. Blocks assume the `pos_sales` schema created in "DDL & data types".
+
+---
+
+## CLI & diagnostics
+
+```bash
+mysql -h localhost -u root -p pos_sales
+mysql -h localhost -u root -p -e "SHOW FULL PROCESSLIST;"
+mysqladmin -h localhost -u root -p ping
+mysqladmin -h localhost -u root -p status
+mysqladmin -h localhost -u root -p processlist
+```
+
+```sql
+SELECT VERSION(), CURRENT_USER(), CONNECTION_ID(), DATABASE();
+
+SHOW FULL PROCESSLIST;
+SHOW ENGINE INNODB STATUS\G
+SHOW GLOBAL STATUS LIKE 'Threads_connected';
+SHOW GLOBAL STATUS LIKE 'Uptime';
+SHOW VARIABLES LIKE 'slow_query_log';
+SHOW VARIABLES LIKE 'long_query_time';
+
+-- slow query log (runtime, no restart)
+SET GLOBAL slow_query_log = 'ON';
+SET GLOBAL long_query_time = 0.2;    -- log queries > 200ms
+```
+
+---
+
+## DDL & data types
+
+```sql
+CREATE DATABASE IF NOT EXISTS pos_sales;
+USE pos_sales;
+
+CREATE TABLE merchants (
+  id         BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name       VARCHAR(100) NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+);
+
+-- money = DECIMAL, event time = DATETIME(6) (or TIMESTAMP(6) if you want TZ conversion)
+CREATE TABLE orders (
+  id          BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  order_no    VARCHAR(32) NOT NULL,
+  merchant_id BIGINT NOT NULL,
+  status      ENUM('PENDING', 'PAID', 'FAILED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+  total       DECIMAL(18, 2) NOT NULL DEFAULT 0,
+  created_at  DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  CONSTRAINT fk_orders_merchant
+    FOREIGN KEY (merchant_id) REFERENCES merchants (id) ON DELETE RESTRICT
+);
+
+-- generated column: computed on write, always consistent
+ALTER TABLE orders
+  ADD COLUMN total_with_tax DECIMAL(20, 2)
+  GENERATED ALWAYS AS (total * 1.11) STORED;
+
+CREATE TABLE order_items (
+  id         BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  order_id   BIGINT NOT NULL,
+  product_id BIGINT NOT NULL,
+  qty        INT NOT NULL,
+  price      DECIMAL(18, 2) NOT NULL,
+  CONSTRAINT fk_order_items_order
+    FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE
+);
+
+CREATE TABLE products (
+  id          BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(200) NOT NULL,
+  description TEXT,
+  attributes  JSON,
+  brand       VARCHAR(50) GENERATED ALWAYS AS (attributes ->> '$.brand') STORED,
+  price       DECIMAL(18, 2) NOT NULL DEFAULT 0,
+  created_at  DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+);
+
+CREATE TABLE users (
+  id         BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  email      VARCHAR(255) NOT NULL,
+  name       VARCHAR(100),
+  phone      VARCHAR(32),
+  token      VARCHAR(64),
+  status     VARCHAR(16) NOT NULL DEFAULT 'active',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+);
+
+CREATE TABLE accounts (
+  id      BIGINT NOT NULL PRIMARY KEY,
+  balance DECIMAL(18, 2) NOT NULL DEFAULT 0
+);
+
+CREATE TABLE jobs (
+  id         BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  status     VARCHAR(16) NOT NULL DEFAULT 'QUEUED',
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+);
+
+CREATE TABLE categories (
+  id        INT NOT NULL PRIMARY KEY,
+  parent_id INT NULL,
+  name      VARCHAR(100) NOT NULL,
+  CONSTRAINT fk_categories_parent
+    FOREIGN KEY (parent_id) REFERENCES categories (id)
+);
+
+CREATE TABLE audit_log (
+  id        BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  entity_id BIGINT NOT NULL,
+  action    VARCHAR(64) NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+);
+
+-- sample data
+INSERT INTO merchants (id, name) VALUES (1, 'Toko A'), (2, 'Toko B');
+INSERT INTO users (id, email, name, token) VALUES
+  (1, 'a@example.com', 'Budi', 'tok-a'),
+  (2, 'b@example.com', 'Ani', NULL),
+  (3, 'c@example.com', 'Cici', 'tok-c');
+INSERT INTO orders (order_no, merchant_id, status, total, created_at) VALUES
+  ('ORD-1', 1, 'PAID',    100.00, '2026-10-01 10:00:00'),
+  ('ORD-2', 1, 'PENDING',  50.00, '2026-10-02 10:00:00'),
+  ('ORD-3', 1, 'PAID',     75.00, '2026-10-03 10:00:00'),
+  ('ORD-4', 2, 'CANCELLED', 25.00, '2026-10-03 11:00:00');
+INSERT INTO order_items (order_id, product_id, qty, price) VALUES
+  (1, 1, 2, 50.00), (2, 1, 1, 50.00), (3, 2, 3, 25.00);
+INSERT INTO products (id, name, description, attributes, price) VALUES
+  (1, 'Sepatu Sport Runner', 'Sepatu lari ringan untuk olahraga',
+   '{"color":"red","brand":"Nike","tags":["sport","lari"],"variants":[{"sku":"A","qty":2},{"sku":"B","qty":1}]}', 500000.00),
+  (2, 'Sepatu Kulit Klasik', 'Sepatu kulit formal',
+   '{"color":"blue","brand":"Adidas","tags":["formal"],"variants":[{"sku":"C","qty":5}]}', 750000.00);
+INSERT INTO accounts (id, balance) VALUES (1, 1000.00), (2, 0.00);
+INSERT INTO jobs (status) VALUES ('QUEUED'), ('QUEUED'), ('QUEUED');
+INSERT INTO categories (id, parent_id, name) VALUES
+  (1, NULL, 'Elektronik'), (2, 1, 'HP'), (3, 1, 'Laptop'), (4, 2, 'Android');
+```
+
+```sql
+-- enum: ADD VALUE is an online/metadata change in 8.0+, but plan a copy for big tables
+ALTER TABLE orders MODIFY status
+  ENUM('PENDING', 'PAID', 'FAILED', 'CANCELLED', 'REFUNDED') NOT NULL DEFAULT 'PENDING';
+
+SHOW CREATE TABLE orders\G
+```
+
+---
+
+## Indexes
+
+```sql
+-- composite: equality, then range / ORDER BY (column order = query order)
+CREATE INDEX idx_orders_merchant_created ON orders (merchant_id, created_at DESC);
+
+-- unique
+CREATE UNIQUE INDEX uq_orders_order_no ON orders (order_no);
+
+-- covering: append every column the query reads (index-only scan via EXPLAIN)
+CREATE INDEX idx_orders_merchant_cover ON orders (merchant_id, created_at DESC, status, total);
+
+-- functional key part: index on an expression result
+CREATE INDEX idx_orders_lower_order_no ON orders ((lower(order_no)));
+
+-- prefix: only the first N characters
+CREATE INDEX idx_users_name_prefix ON users (name(20));
+
+-- invisible: ignored by the optimizer, kept for emergency rollback
+CREATE INDEX idx_orders_status_inv ON orders (status);
+ALTER TABLE orders ALTER INDEX idx_orders_status_inv INVISIBLE;
+ALTER TABLE orders ALTER INDEX idx_orders_status_inv VISIBLE;
+
+SHOW INDEX FROM orders;
+SELECT TABLE_NAME, INDEX_NAME, COLUMN_NAME, SUB_PART, CARDINALITY
+FROM information_schema.statistics
+WHERE TABLE_SCHEMA = 'pos_sales' AND TABLE_NAME = 'orders'
+ORDER BY INDEX_NAME, SEQ_IN_INDEX;
+
+-- unused indexes (performance_schema must have index statistics enabled)
+SELECT * FROM sys.schema_unused_indexes WHERE object_name = 'orders';
+
+DROP INDEX idx_orders_status_inv ON orders;
+```
+
+```sql
+-- FULLTEXT and SPATIAL are separate index types: see "Full-text search".
+-- MySQL has no INCLUDE clause and no hash index type (covering = plain key parts).
+```
+
+---
+
+## EXPLAIN & reading plans
+
+```sql
+EXPLAIN SELECT id, order_no, total FROM orders
+WHERE merchant_id = 1 ORDER BY created_at DESC LIMIT 20;
+
+EXPLAIN FORMAT = JSON
+SELECT id, order_no FROM orders WHERE merchant_id = 1;
+
+EXPLAIN FORMAT = TREE
+SELECT id, order_no FROM orders WHERE merchant_id = 1;
+
+-- EXPLAIN ANALYZE executes the statement (8.0.18+)
+EXPLAIN ANALYZE
+SELECT id, order_no FROM orders
+WHERE merchant_id = 1 ORDER BY created_at DESC LIMIT 5;
+
+-- optimizer trace: why the planner picked that plan
+SET SESSION optimizer_trace = 'enabled=on';
+SELECT id FROM orders WHERE status = 'PAID';
+SELECT * FROM information_schema.optimizer_trace\G
+SET SESSION optimizer_trace = 'enabled=off';
+```
+
+```sql
+-- plan lines to read: type=ALL (full scan) on a big table -> needs an index;
+-- key=<index name> -> index used; rows=1 vs actual in EXPLAIN ANALYZE -> stale stats: ANALYZE TABLE t;
+-- Extra: Using index (index-only) / Using filesort (needs a supporting index).
+```
+
+---
+
+## Query optimization
+
+```sql
+-- keyset pagination (stable vs OFFSET, index on (created_at, id) helps)
+SELECT id, order_no, total, created_at FROM orders
+WHERE (created_at, id) < ('2026-10-03 11:00:00', 4)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
+
+-- EXISTS instead of IN for large/corrrelated subqueries; NOT IN + NULL = empty result (pitfall)
+SELECT o.id FROM orders o
+WHERE EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id);
+
+SELECT o.id FROM orders o
+WHERE NOT EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id);
+
+-- force / ignore a plan shape
+SELECT id, order_no FROM orders
+FORCE INDEX (idx_orders_merchant_created)
+WHERE merchant_id = 1 ORDER BY created_at DESC LIMIT 20;
+
+SELECT o.id, m.name FROM merchants m
+STRAIGHT_JOIN orders o ON o.merchant_id = m.id
+WHERE m.id = 1 LIMIT 20;
+
+-- optimizer hints
+SELECT /*+ MAX_EXECUTION_TIME(1000) */ id, order_no FROM orders WHERE merchant_id = 1;
+
+-- approximate row count (fast, estimate from the dict)
+SELECT TABLE_ROWS FROM information_schema.tables
+WHERE TABLE_SCHEMA = 'pos_sales' AND TABLE_NAME = 'orders';
+```
+
+---
+
+## Transactions & locking
+
+```sql
+-- MySQL default isolation is REPEATABLE READ (not READ COMMITTED)
+SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+SELECT @@transaction_isolation;
+
+START TRANSACTION;
+SELECT * FROM accounts WHERE id = 1 FOR UPDATE;
+UPDATE accounts SET balance = balance - 100 WHERE id = 1 AND balance >= 100;
+SAVEPOINT sp1;
+INSERT INTO accounts (id, balance) VALUES (3, 100.00);
+ROLLBACK TO SAVEPOINT sp1;          -- cancel the insert, keep the transfer
+COMMIT;
+
+-- lock a specific table alias only
+START TRANSACTION;
+SELECT o.* FROM orders o WHERE o.id = 1 FOR UPDATE OF o;
+COMMIT;
+
+-- fail fast instead of waiting (NOWAIT), or take the next free row (SKIP LOCKED)
+START TRANSACTION;
+SELECT * FROM accounts WHERE id = 1 FOR UPDATE NOWAIT;
+COMMIT;
+
+START TRANSACTION;
+SELECT id, status FROM jobs
+WHERE status = 'QUEUED' ORDER BY id
+LIMIT 3 FOR UPDATE SKIP LOCKED;
+UPDATE jobs SET status = 'RUNNING' WHERE status = 'QUEUED' ORDER BY id LIMIT 1;
+COMMIT;
+
+-- advisory lock (mutex across sessions): released on RELEASE_LOCK or disconnect
+SELECT GET_LOCK('pos_sales_job_claim', 0);
+SELECT RELEASE_LOCK('pos_sales_job_claim');
+
+SET SESSION lock_wait_timeout = 5;
+SET SESSION innodb_lock_wait_timeout = 5;
+SHOW VARIABLES LIKE '%lock_wait_timeout%';
+```
+
+```sql
+-- who waits for whom (deadlock / metadata lock diagnosis)
+SELECT * FROM performance_schema.metadata_locks LIMIT 5;
+SELECT * FROM performance_schema.data_locks LIMIT 5;
+SELECT * FROM performance_schema.data_lock_waits;
+```
+
+---
+
+## Partitioning
+
+```sql
+-- RANGE partition values must be INT; TO_DAYS() bridges a DATETIME column to integers
+CREATE TABLE events_ts (
+  id         BIGINT NOT NULL AUTO_INCREMENT,
+  created_at DATETIME(6) NOT NULL,
+  payload    TEXT NOT NULL,
+  PRIMARY KEY (id, created_at)
+) PARTITION BY RANGE (TO_DAYS(created_at)) (
+  PARTITION p2026_11 VALUES LESS THAN (TO_DAYS('2026-12-01')),
+  PARTITION p2026_12 VALUES LESS THAN (TO_DAYS('2027-01-01')),
+  PARTITION pmax    VALUES LESS THAN (MAXVALUE)
+);
+
+INSERT INTO events_ts (created_at, payload) VALUES
+  ('2026-11-15', 'november'),
+  ('2026-12-05', 'desember'),
+  ('2027-02-01', 'di-pmax');
+
+-- partition pruning: EXPLAIN shows only p2026_12
+EXPLAIN SELECT * FROM events_ts
+WHERE created_at >= '2026-12-01' AND created_at < '2027-01-01';
+SELECT * FROM events_ts PARTITION (p2026_12);
+
+-- add a partition by reorganizing pmax (plain ADD PARTITION cannot exceed MAXVALUE)
+ALTER TABLE events_ts REORGANIZE PARTITION pmax INTO (
+  PARTITION p2027_02 VALUES LESS THAN (TO_DAYS('2027-03-01')),
+  PARTITION pmax    VALUES LESS THAN (MAXVALUE)
+);
+
+-- exchange a partition with a staging table (same columns, NOT partitioned:
+-- a partitioned staging table is rejected with ERROR 1732)
+CREATE TABLE events_stage (
+  id         BIGINT NOT NULL AUTO_INCREMENT,
+  created_at DATETIME(6) NOT NULL,
+  payload    TEXT NOT NULL,
+  PRIMARY KEY (id, created_at)
+);
+ALTER TABLE events_ts EXCHANGE PARTITION p2026_12 WITH TABLE events_stage;
+SELECT * FROM events_stage;
+
+-- drop an old partition = instant retention (DROP PARTITION deletes its rows)
+ALTER TABLE events_ts DROP PARTITION p2026_11;
+```
+
+```sql
+-- LIST partitioning: integer key only, and every value must be listed
+-- (MySQL LIST has no DEFAULT partition; the key must be part of the PK)
+CREATE TABLE regions_sales (
+  id        BIGINT NOT NULL AUTO_INCREMENT,
+  region_id INT NOT NULL,
+  amount    DECIMAL(18, 2),
+  PRIMARY KEY (id, region_id)
+) PARTITION BY LIST (region_id) (
+  PARTITION p_jakarta VALUES IN (1, 2, 3),
+  PARTITION p_bandung VALUES IN (4, 5)
+);
+
+-- KEY partitioning (hash of the key, no VALUES clauses)
+CREATE TABLE shard_events (
+  id      BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  payload TEXT,
+  PRIMARY KEY (id, user_id)
+) PARTITION BY KEY (user_id) PARTITIONS 4;
+```
+
+---
+
+## JSON
+
+```sql
+SELECT id,
+       attributes ->> '$.brand' AS brand,
+       attributes -> '$.color'  AS color_json
+FROM products;
+
+SELECT id, JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.color')) AS color
+FROM products;
+
+UPDATE products SET attributes = JSON_SET(attributes, '$.color', 'blue') WHERE id = 1;
+UPDATE products SET attributes = JSON_ARRAY_APPEND(attributes, '$.tags', 'sale') WHERE id = 1;
+UPDATE products SET attributes = JSON_REMOVE(attributes, '$.color') WHERE id = 2;
+
+SELECT * FROM products WHERE JSON_CONTAINS(attributes, '{"color":"blue"}');
+SELECT * FROM products WHERE attributes ->> '$.brand' = 'Nike';
+
+-- functional index on a JSON field + multi-valued index on a JSON array
+CREATE INDEX idx_products_brand_expr ON products ((CAST(attributes ->> '$.brand' AS CHAR(50))));
+CREATE INDEX idx_products_tags_mv ON products ((CAST(attributes -> '$.tags[*]' AS CHAR(255) ARRAY)));
+
+-- unnest a JSON array of objects
+SELECT p.id, jt.sku, jt.qty
+FROM products p,
+     JSON_TABLE(p.attributes -> '$.variants', '$[*]'
+       COLUMNS (sku VARCHAR(50) PATH '$.sku', qty INT PATH '$.qty')) AS jt;
+```
+
+---
+
+## Window functions & CTEs
+
+```sql
+-- top 2 orders per merchant
+SELECT * FROM (
+  SELECT o.*,
+         ROW_NUMBER() OVER (PARTITION BY merchant_id ORDER BY created_at DESC, id DESC) AS rn
+  FROM orders o
+) AS t WHERE t.rn <= 2;
+
+SELECT merchant_id, total,
+       RANK()         OVER (ORDER BY total DESC) AS rnk,      -- 1,2,2,4
+       DENSE_RANK()   OVER (ORDER BY total DESC) AS drnk,     -- 1,2,2,3
+       PERCENT_RANK() OVER (ORDER BY total DESC) AS prank
+FROM orders;
+
+SELECT created_at, total,
+       SUM(total) OVER (ORDER BY created_at
+         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total,
+       LAG(total)  OVER (ORDER BY created_at) AS prev_total,
+       LEAD(total) OVER (ORDER BY created_at) AS next_total
+FROM orders ORDER BY created_at;
+
+-- CTE
+WITH paid AS (
+  SELECT merchant_id, SUM(total) AS total_paid
+  FROM orders WHERE status = 'PAID' GROUP BY merchant_id
+)
+SELECT * FROM paid ORDER BY total_paid DESC;
+
+-- recursive CTE (hierarchy)
+WITH RECURSIVE tree AS (
+  SELECT id, parent_id, name, 1 AS depth FROM categories WHERE parent_id IS NULL
+  UNION ALL
+  SELECT c.id, c.parent_id, c.name, t.depth + 1
+  FROM categories c JOIN tree t ON c.parent_id = t.id
+)
+SELECT * FROM tree ORDER BY depth, id;
+
+-- CTE feeding an INSERT (MySQL CTEs are read-only: WITH goes after INSERT INTO,
+-- and there is no data-modifying CTE like in PostgreSQL)
+INSERT INTO audit_log (entity_id, action)
+WITH cancelled AS (SELECT id FROM orders WHERE status = 'CANCELLED')
+SELECT id, 'cancelled' FROM cancelled;
+```
+
+---
+
+## Full-text search
+
+```sql
+ALTER TABLE products ADD FULLTEXT INDEX ft_products_name_desc (name, description);
+
+SELECT id, name,
+       MATCH (name, description) AGAINST ('sepatu sport') AS relevance
+FROM products
+WHERE MATCH (name, description) AGAINST ('sepatu sport')
+ORDER BY relevance DESC;
+
+-- boolean mode: required + excluded terms
+SELECT id, name FROM products
+WHERE MATCH (name, description) AGAINST ('+sepatu -lari' IN BOOLEAN MODE);
+
+-- query expansion: near-matches for the first-pass terms
+SELECT id, name FROM products
+WHERE MATCH (name, description) AGAINST ('sepatu sport' WITH QUERY EXPANSION);
+
+-- ngram parser for CJK / substring search (no word segmentation needed)
+ALTER TABLE products ADD FULLTEXT INDEX ft_products_ngram (name) WITH PARSER ngram;
+SELECT id, name FROM products
+WHERE MATCH (name) AGAINST ('sepatu' IN BOOLEAN MODE);
+```
+
+---
+
+## Replication & GTID
+
+```sql
+SHOW BINARY LOG STATUS;
+SHOW REPLICA STATUS\G
+SELECT * FROM performance_schema.replication_connection_status;
+SELECT * FROM performance_schema.replication_applier_status;
+
+-- replica side: configure from the primary (GTID auto-position)
+CHANGE REPLICATION SOURCE TO
+  SOURCE_HOST = 'primary.example.internal',
+  SOURCE_PORT = 3306,
+  SOURCE_USER = 'repl',
+  SOURCE_PASSWORD = 'change-me',
+  GET_SOURCE_PUBLIC_KEY = 1;
+-- GTID auto-position: add SOURCE_AUTO_POSITION = 1 once GTID_MODE = ON (next block)
+
+START REPLICA;
+STOP REPLICA;
+RESET REPLICA ALL;
+```
+
+```sql
+-- GTID (enable sequence needs restarts between steps, so it is shown as comments):
+--   SET GLOBAL GTID_MODE = OFF_PERMISSIVE; ... SET GLOBAL ENFORCE_GTID_CONSISTENCY = ON;
+--   restart; SET GLOBAL GTID_MODE = ON_PERMISSIVE; ... restart; SET GLOBAL GTID_MODE = ON;
+SHOW GLOBAL VARIABLES LIKE 'gtid_mode';
+SELECT @@GLOBAL.gtid_mode, @@GLOBAL.enforce_gtid_consistency, @@GLOBAL.gtid_purged;
+```
+
+---
+
+## Users, roles & security
+
+```sql
+CREATE USER 'app'@'%' IDENTIFIED WITH caching_sha2_password BY 'change-me-strong-password';
+
+CREATE ROLE 'pos_app_role';
+GRANT SELECT, INSERT, UPDATE ON pos_sales.* TO 'pos_app_role';
+GRANT SELECT (id, order_no, status) ON pos_sales.orders TO 'pos_app_role';
+GRANT 'pos_app_role' TO 'app'@'%';
+SET DEFAULT ROLE 'pos_app_role' TO 'app'@'%';
+
+SHOW GRANTS FOR 'app'@'%';
+SHOW GRANTS FOR CURRENT_USER;
+
+-- TLS only
+ALTER USER 'app'@'%' REQUIRE SSL;
+
+REVOKE INSERT ON pos_sales.* FROM 'pos_app_role';
+
+-- GRANT/REVOKE take effect immediately; FLUSH PRIVILEGES is only needed after direct DML on mysql.* tables
+DROP USER 'app'@'%';
+DROP ROLE 'pos_app_role';
+```
+
+---
+
+## Backup & maintenance
+
+```sql
+ANALYZE TABLE orders;
+OPTIMIZE TABLE orders;
+CHECK TABLE orders;
+REPAIR TABLE orders;
+
+SHOW BINARY LOGS;
+PURGE BINARY LOGS BEFORE NOW() - INTERVAL 7 DAY;
+```
+
+```bash
+# logical backup (consistent snapshot, no lock on writes)
+mysqldump --single-transaction --routines --triggers --events \
+  -h localhost -u root -p pos_sales > pos_sales.sql
+
+mysqldump --single-transaction --all-databases \
+  -h localhost -u root -p > all-databases.sql
+
+# restore
+mysql -h localhost -u root -p pos_sales < pos_sales.sql
+
+# Shell API dump (JS mode: util.* is not available under --sql)
+mysqlsh --js -h localhost -u root -p -e "util.dumpInstance('/backup/mysql', {threads: 4})"
+
+# Table maintenance is plain SQL in 8.4 (ANALYZE / OPTIMIZE / CHECK TABLE above):
+# mysqlcheck and the mysqladmin maintenance verbs were removed in 8.4.
+```
+
+---
+
+## Monitoring
+
+```sql
+-- slowest & most expensive statements (digest aggregation)
+SELECT DIGEST_TEXT, COUNT_STAR AS calls,
+       ROUND(SUM_TIMER_WAIT / 1e9, 2) AS total_sec,
+       ROUND(AVG_TIMER_WAIT / 1e9, 2) AS avg_sec,
+       SUM_ROWS_EXAMINED
+FROM performance_schema.events_statements_summary_by_digest
+ORDER BY SUM_TIMER_WAIT DESC LIMIT 10;
+
+SELECT * FROM sys.statements_with_runtimes_in_95th_percentile LIMIT 10;
+
+-- largest tables & indexes
+SELECT TABLE_NAME,
+       ROUND((DATA_LENGTH + INDEX_LENGTH) / 1024 / 1024, 2) AS size_mb,
+       TABLE_ROWS
+FROM information_schema.tables
+WHERE TABLE_SCHEMA = 'pos_sales'
+ORDER BY DATA_LENGTH + INDEX_LENGTH DESC LIMIT 15;
+
+SELECT TABLE_NAME, INDEX_NAME, CARDINALITY
+FROM information_schema.statistics
+WHERE TABLE_SCHEMA = 'pos_sales'
+ORDER BY CARDINALITY DESC LIMIT 15;
+
+-- connections & buffer pool
+SHOW GLOBAL STATUS LIKE 'Threads_connected';
+SHOW GLOBAL STATUS LIKE 'Innodb_buffer_pool%';
+SHOW VARIABLES LIKE 'max_connections';
+SHOW VARIABLES LIKE 'innodb_buffer_pool_size';
+
+-- longest running (non-sleeping) queries
+SELECT ID, USER, HOST, DB, COMMAND, TIME, LEFT(INFO, 80) AS query
+FROM information_schema.processlist
+WHERE COMMAND != 'Sleep' ORDER BY TIME DESC LIMIT 10;
+
+SELECT * FROM sys.schema_table_lock_waits LIMIT 10;
+
+-- replication lag (empty rows until a replica is running)
+SELECT SERVICE_STATE, LAST_ERROR_MESSAGE
+FROM performance_schema.replication_connection_status;
+```

@@ -1,0 +1,1586 @@
+---
+title: "Zig — Stdlib Snippets"
+description: "40 runnable stdlib snippets for Zig 0.16.0, each section a complete file with the package or header it demonstrates."
+date: "2026-10-22"
+created_at: "2026-10-22"
+updated_at: "2026-10-22"
+status: "verified"
+version: "Zig 0.16.0"
+order: 14.1
+tags:
+  - zig
+  - language
+  - stdlib
+  - snippets
+---
+
+# Zig — Stdlib Snippets
+
+Runnable `pub fn main(init: std.process.Init) !void` examples for the Zig 0.16 standard library: allocators, `std.ArrayList`/`HashMap`/`PriorityQueue`, `std.Io` writers and dirs, sorting, `std.fmt`/`std.json`, crypto, threads, atomics, SIMD, and comptime.
+
+Each section is a complete file you can compile as-is. The heading is the editor trigger prefix (searchable), the quote is the intent, and the block is the code.
+
+---
+
+## `zig:std-allocator`
+
+> alokasi manual dengan gpa, defer free, dan ArenaAllocator sekali bersih.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    const buf = try gpa.alloc(u8, 8);
+    defer gpa.free(buf);
+    @memcpy(buf, "zig-2026");
+    std.debug.print("{s}\n", .{buf});
+
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const teks = try std.fmt.allocPrint(arena.allocator(), "{s}-{d}", .{ "arena", 1 });
+    std.debug.print("{s}\n", .{teks});
+}
+```
+
+---
+
+## `zig:std-arraylist`
+
+> std.ArrayList: .empty, append dengan gpa, pop, dan deinit.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    var list: std.ArrayList(i32) = .empty;
+    defer list.deinit(gpa);
+
+    try list.append(gpa, 10);
+    try list.appendSlice(gpa, &.{ 20, 30 });
+    list.items[0] = 11;
+
+    std.debug.print("len={d} cap={d}\n", .{ list.items.len, list.capacity });
+    while (list.pop()) |v| std.debug.print("{d} ", .{v});
+    std.debug.print("\n", .{});
+}
+```
+
+---
+
+## `zig:std-hashmap`
+
+> StringHashMap: init(gpa), getOrPut, iterator, deinit.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    var hitung = std.StringHashMap(usize).init(gpa);
+    defer hitung.deinit();
+
+    for ([_][]const u8{ "go", "zig", "go", "c", "zig", "zig" }) |kata| {
+        const gop = try hitung.getOrPut(kata);
+        if (!gop.found_existing) gop.value_ptr.* = 0;
+        gop.value_ptr.* += 1;
+    }
+
+    var it = hitung.iterator();
+    while (it.next()) |e| {
+        std.debug.print("{s}={d}\n", .{ e.key_ptr.*, e.value_ptr.* });
+    }
+}
+```
+
+---
+
+## `zig:std-sort`
+
+> std.mem.sort dengan comparator bawaan dan comparator sendiri.
+
+```zig
+const std = @import("std");
+
+const Orang = struct { nama: []const u8, umur: u8 };
+
+fn lebihMuda(_: void, a: Orang, b: Orang) bool {
+    return a.umur < b.umur;
+}
+
+pub fn main() !void {
+    var angka = [_]i32{ 5, 2, 9, 1 };
+    std.mem.sort(i32, &angka, {}, std.sort.asc(i32));
+    std.debug.print("{any}\n", .{angka});
+
+    var orang = [_]Orang{
+        .{ .nama = "Ani", .umur = 30 },
+        .{ .nama = "Budi", .umur = 20 },
+    };
+    std.mem.sort(Orang, &orang, {}, lebihMuda);
+    for (orang) |o| std.debug.print("{s}:{d} ", .{ o.nama, o.umur });
+    std.debug.print("\n", .{});
+}
+```
+
+---
+
+## `zig:std-fmt`
+
+> bufPrint, allocPrint, padding, hex, dan format float.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    var buf: [64]u8 = undefined;
+    const id = try std.fmt.bufPrint(&buf, "{s}-{d:0>3}", .{ "id", 7 });
+    std.debug.print("{s}\n", .{id});
+
+    const persen = try std.fmt.allocPrint(gpa, "{d:.2}%", .{12.345});
+    defer gpa.free(persen);
+    std.debug.print("{s}\n", .{persen});
+
+    std.debug.print("hex={x:0>4} bin={b}\n", .{ 255, 5 });
+}
+```
+
+---
+
+## `zig:std-parse`
+
+> parseInt basis 10/16, parseFloat, dan penanganan error.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    const n = try std.fmt.parseInt(i32, "123", 10);
+    const hex = try std.fmt.parseInt(u8, "ff", 16);
+    const f = try std.fmt.parseFloat(f64, "3.14");
+    std.debug.print("{d} {d} {d:.2}\n", .{ n, hex, f });
+
+    if (std.fmt.parseInt(u8, "999", 10)) |v| {
+        std.debug.print("v={d}\n", .{v});
+    } else |err| {
+        std.debug.print("gagal: {s}\n", .{@errorName(err)});
+    }
+}
+```
+
+---
+
+## `zig:std-json`
+
+> parseFromSlice ke struct dan stringify lewat std.json.fmt.
+
+```zig
+const std = @import("std");
+
+const User = struct { nama: []const u8, umur: u8 };
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    var parsed = try std.json.parseFromSlice(User, gpa, "{\"nama\":\"Ani\",\"umur\":21}", .{});
+    defer parsed.deinit();
+    std.debug.print("{s} {d}\n", .{ parsed.value.nama, parsed.value.umur });
+
+    const out = try std.fmt.allocPrint(gpa, "{f}", .{
+        std.json.fmt(parsed.value, .{ .whitespace = .indent_2 }),
+    });
+    defer gpa.free(out);
+    std.debug.print("{s}\n", .{out});
+}
+```
+
+---
+
+## `zig:std-base64`
+
+> encode/decode Base64 standard dengan buffer dan calcSizeForSlice.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    var buf: [64]u8 = undefined;
+    const encoded = std.base64.standard.Encoder.encode(&buf, "halo zig");
+    std.debug.print("{s}\n", .{encoded});
+
+    var dec: [64]u8 = undefined;
+    const len = try std.base64.standard.Decoder.calcSizeForSlice(encoded);
+    try std.base64.standard.Decoder.decode(dec[0..len], encoded);
+    std.debug.print("{s}\n", .{dec[0..len]});
+}
+```
+
+---
+
+## `zig:std-hash`
+
+> std.hash.Wyhash sekali jalan dan versi streaming update/final.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    const sekali = std.hash.Wyhash.hash(0, "halo");
+    std.debug.print("hash={x}\n", .{sekali});
+
+    var hasher = std.hash.Wyhash.init(0);
+    hasher.update("ha");
+    hasher.update("lo");
+    std.debug.print("stream={x}\n", .{hasher.final()});
+}
+```
+
+---
+
+## `zig:std-random`
+
+> Random.DefaultPrng, seed, int/float/boolean, dan distribusi dadu.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    var prng = std.Random.DefaultPrng.init(42);
+    const rnd = prng.random();
+
+    var dadu: [6]usize = @splat(0);
+    for (0..60) |_| dadu[rnd.uintLessThan(usize, 6)] += 1;
+
+    std.debug.print("{any}\n", .{dadu});
+    std.debug.print("bool={} float={d:.3}\n", .{ rnd.boolean(), rnd.float(f64) });
+}
+```
+
+---
+
+## `zig:std-math`
+
+> std.math.pow, gcd/lcm, min/max, dan konstanta float.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    std.debug.print("pow={d:.1}\n", .{std.math.pow(f64, 2.0, 10.0)});
+    std.debug.print("gcd={d} lcm={d}\n", .{ std.math.gcd(48, 18), std.math.lcm(4, 6) });
+    std.debug.print("min={d} max={d}\n", .{ @min(@as(i32, 3), 9), @max(@as(i32, 3), 9) });
+    std.debug.print("pi={d:.5} e={d:.5}\n", .{ std.math.pi, std.math.e });
+}
+```
+
+---
+
+## `zig:std-mem`
+
+> trim, splitScalar, eql, indexOf, dan copy slice.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    const teks = "  Go, Zig, Rust  ";
+    const rapi = std.mem.trim(u8, teks, " ");
+    std.debug.print("rapi=[{s}]\n", .{rapi});
+
+    var it = std.mem.splitScalar(u8, rapi, ',');
+    while (it.next()) |bagian| {
+        std.debug.print("[{s}]\n", .{std.mem.trim(u8, bagian, " ")});
+    }
+
+    std.debug.print("eql={} indexZig={?d}\n", .{
+        std.mem.eql(u8, "abc", "abc"),
+        std.mem.indexOf(u8, rapi, "Zig"),
+    });
+}
+```
+
+---
+
+## `zig:std-threading`
+
+> std.Thread.spawn/join, atomic.Value fetchAdd, dan Io.Mutex.
+
+```zig
+const std = @import("std");
+
+var total: std.atomic.Value(usize) = .init(0);
+var mutex: std.Io.Mutex = .init;
+var log: [4]usize = @splat(0);
+
+fn kerja(io: std.Io, id: usize) void {
+    _ = total.fetchAdd(id, .monotonic);
+
+    mutex.lockUncancelable(io);
+    defer mutex.unlock(io);
+    log[id - 1] = id * 10;
+}
+
+pub fn main(init: std.process.Init) !void {
+    var threads: [4]std.Thread = undefined;
+    for (&threads, 0..) |*t, i| {
+        t.* = try std.Thread.spawn(.{}, kerja, .{ init.io, i + 1 });
+    }
+    for (threads) |t| t.join();
+
+    std.debug.print("total={d} log={any}\n", .{ total.load(.monotonic), log });
+}
+```
+
+---
+
+## `zig:std-file-io`
+
+> Io.Dir.cwd, writeFile/readFileAlloc, dan baca per baris.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    const gpa = init.gpa;
+    const dir = std.Io.Dir.cwd();
+    const nama = "snippet-zig.txt";
+
+    try dir.writeFile(io, .{ .sub_path = nama, .data = "baris satu\nbaris dua\n" });
+    defer dir.deleteFile(io, nama) catch {};
+
+    const isi = try dir.readFileAlloc(io, nama, gpa, .limited(1024));
+    defer gpa.free(isi);
+
+    var lines = std.mem.splitScalar(u8, isi, '\n');
+    while (lines.next()) |line| {
+        if (line.len > 0) std.debug.print("> {s}\n", .{line});
+    }
+}
+```
+
+---
+
+## `zig:std-args`
+
+> baca argumen CLI lewat std.process.Args.Iterator.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    var it = try std.process.Args.Iterator.initAllocator(init.minimal.args, init.gpa);
+    defer it.deinit();
+
+    var i: usize = 0;
+    while (it.next()) |arg| : (i += 1) {
+        std.debug.print("{d}: {s}\n", .{ i, arg });
+    }
+}
+```
+
+---
+
+## `zig:std-string-hashmap`
+
+> StringHashMap/getOrPut/fetchRemove, AutoArrayHashMap urutan insertion, capacity.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    var count = std.StringHashMap(usize).init(gpa);
+    defer count.deinit();
+
+    for ([_][]const u8{ "apel", "jeruk", "apel", "mangga", "apel" }) |k| {
+        const gop = try count.getOrPut(k);
+        if (!gop.found_existing) gop.value_ptr.* = 0;
+        gop.value_ptr.* += 1;
+    }
+    std.debug.print("count={d} apel={d} durian={d}\n", .{ count.count(), count.get("apel").?, count.get("durian") orelse 0 });
+
+    var it = count.iterator();
+    while (it.next()) |e| std.debug.print("  {s}: {d}\n", .{ e.key_ptr.*, e.value_ptr.* });
+
+    // iterator tidak dijamin terurut; butuh array hashmap bila urutan penting
+    var urut = std.StringArrayHashMapUnmanaged(usize).empty;
+    defer urut.deinit(gpa);
+    try urut.put(gpa, "b", 2);
+    try urut.put(gpa, "a", 1);
+    try urut.put(gpa, "c", 3);
+    std.debug.print("keys berurutan: {s} {s} {s}\n", .{ urut.keys()[0], urut.keys()[1], urut.keys()[2] });
+
+    // swapRemove O(1): elemen terakhir mengisi slot yang dikosongkan
+    std.debug.print("swapRemove(b)={}\n", .{urut.swapRemove("b")});
+    std.debug.print("sisa {d}, keys {any}\n", .{ urut.count(), urut.keys() });
+
+    // AutoHashMap: key bertipe struct/@TypeOf apa pun yang bisa dihash
+    var auto = std.AutoHashMap(u32, []const u8).init(gpa);
+    defer auto.deinit();
+    try auto.put(1, "satu");
+    try auto.put(2, "dua");
+    std.debug.print("auto 2={s} contains 3={}\n", .{ auto.get(2).?, auto.contains(3) });
+
+    // swap removal untuk map: O(1), tapi urutan key berubah
+    _ = urut.swapRemove("c");
+    std.debug.print("setelah swapRemove sisa {d}\n", .{urut.count()});
+}
+```
+
+---
+
+## `zig:std-heap-allocators`
+
+> page_allocator, FixedBufferAllocator, ArenaAllocator, kapan memakai masing-masing.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    // page_allocator: langsung ke OS, tanpa bookkeeping. Cocok untuk blok besar/jarang.
+    const page = std.heap.page_allocator;
+    const besar = try page.alloc(u8, 4096);
+    defer page.free(besar);
+    @memset(besar, 0x41);
+    std.debug.print("page {d} byte, isi pertama {c}\n", .{ besar.len, besar[0] });
+
+    // FixedBufferAllocator: alokasi dari buffer stack, nol syscall, LimitError saat penuh.
+    var backup: [256]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&backup);
+    const fa = fba.allocator();
+    const kecil = try fa.alloc(u32, 4);
+    @memset(kecil, 7);
+    std.debug.print("fba {d} elemen, end_index={d}\n", .{ kecil.len, fba.end_index });
+    if (fa.alloc(u8, 1024)) |_| {
+        std.debug.print("fba masih punya ruang\n", .{});
+    } else |err| {
+        std.debug.print("fba penuh -> {s}\n", .{@errorName(err)});
+    }
+
+    // Arena: banyak alokasi kecil, satu kali deinit.free semua.
+    var arena = std.heap.ArenaAllocator.init(init.gpa);
+    defer arena.deinit();
+    const aa = arena.allocator();
+    var i: usize = 0;
+    while (i < 3) : (i += 1) {
+        const s = try std.fmt.allocPrint(aa, "item-{d}", .{i});
+        std.debug.print("arena {s}\n", .{s});
+    }
+
+    // Aturan: allocator eksplisit. Jangan free pointer arena satu per satu.
+    std.debug.print("catatan: cleanup arena via defer arena.deinit(), jangan per-alloc\n", .{});
+}
+```
+
+---
+
+## `zig:std-arraylist-adv`
+
+> ArrayList insert/orderedRemove/swapRemove/appendSlice/toOwnedSlice/capacity.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    var list = std.ArrayList(u32).empty;
+    defer list.deinit(gpa);
+
+    try list.appendSlice(gpa, &.{ 1, 2, 3, 4 });
+    try list.insert(gpa, 1, 99);            // O(n), elemen bergeser
+    std.debug.print("insert  -> {any}\n", .{list.items});
+
+    _ = list.orderedRemove(0);              // O(n), urutan tetap
+    std.debug.print("ordered -> {any}\n", .{list.items});
+
+    _ = list.swapRemove(0);                 // O(1), elemen terakhir mengisi slot
+    std.debug.print("swap    -> {any}\n", .{list.items});
+
+    try list.ensureTotalCapacity(gpa, 32);
+    std.debug.print("len={d} cap={d}\n", .{ list.items.len, list.capacity });
+
+    // clearRetainingCapacity: pakai ulang buffer, tidak mengembalikan memori ke allocator
+    list.clearRetainingCapacity();
+    try list.append(gpa, 7);
+    std.debug.print("reuse   -> {any}\n", .{list.items});
+
+    // toOwnedSlice: pindahkan kepemilikan buffer ke pemanggil
+    const dimiliki = try list.toOwnedSlice(gpa);
+    defer gpa.free(dimiliki);
+    std.debug.print("owned   -> {any}, list sekarang kosong={}\n", .{ dimiliki, list.items.len == 0 });
+
+    // allocPrint: bentuk paling ringkas untuk membuat string dinamis
+    const teks = try std.fmt.allocPrint(gpa, "x={d}, y={s}\n", .{ 10, "z" });
+    defer gpa.free(teks);
+    std.debug.print("{s}", .{teks});
+
+    // Writer.Allocating: buffer dengan writer penuh (print, writeAll)
+    var w = std.Io.Writer.Allocating.init(gpa);
+    defer w.deinit();
+    try w.writer.print("hex={x}\n", .{255});
+    std.debug.print("{s}", .{w.written()});
+}
+```
+
+---
+
+## `zig:std-priority-queue`
+
+> PriorityQueue unmanaged 0.16, comparator math.Order, top-K heap.
+
+```zig
+const std = @import("std");
+
+// min-heap: a lebih dulu kalau a < b
+fn asc(_: void, a: u32, b: u32) std.math.Order {
+    return std.math.order(a, b);
+}
+// max-heap: balik argumen
+fn desc(_: void, a: u32, b: u32) std.math.Order {
+    return std.math.order(b, a);
+}
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    var min = std.PriorityQueue(u32, void, asc).empty;
+    defer min.deinit(gpa);
+    for ([_]u32{ 5, 1, 9, 3 }) |n| try min.push(gpa, n);
+    std.debug.print("min-heap peek={d}", .{min.peek().?});
+    while (min.pop()) |n| std.debug.print(" {d}", .{n});
+    std.debug.print("\n", .{});
+
+    // Top-K: jaga heap berukuran K; yang terbesar dipertahankan (min-heap di root)
+    const K = 3;
+    var top = std.PriorityQueue(u32, void, asc).empty;
+    defer top.deinit(gpa);
+    for ([_]u32{ 7, 1, 9, 4, 9, 2, 8 }) |n| {
+        if (top.count() < K) {
+            try top.push(gpa, n);
+        } else if (n > top.peek().?) {
+            _ = top.pop();
+            try top.push(gpa, n);
+        }
+    }
+    std.debug.print("top-{d}: ", .{K});
+    var iter = top.iterator();
+    while (iter.next()) |n| std.debug.print("{d} ", .{n});
+    std.debug.print("\n", .{});
+
+    var maks = std.PriorityQueue(u32, void, desc).empty;
+    defer maks.deinit(gpa);
+    try maks.pushSlice(gpa, &.{ 2, 8, 5 });
+    std.debug.print("max-heap peek={d} pop={d}\n", .{ maks.peek().?, maks.pop().? });
+
+    // Comparator mengembalikan math.Order, bukan bool (berubah di 0.16)
+    std.debug.print("order(3,5)={s} order(5,3)={s}\n", .{
+        @tagName(std.math.order(@as(u32, 3), 5)),
+        @tagName(std.math.order(@as(u32, 5), 3)),
+    });
+    std.debug.print("catatan: iterator mengikuti heap internal, bukan urutan terurut\n", .{});
+}
+```
+
+---
+
+## `zig:std-unicode`
+
+> UTF-8 len vs codepoint, utf8Decode/Encode, Utf8View, validasi.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const s = "Halo, café 日本 👍";
+    std.debug.print("bytes={d} codepoints={d}\n", .{ s.len, try std.unicode.utf8CountCodepoints(s) });
+
+    var view = try std.unicode.Utf8View.init(s);
+    var it = view.iterator();
+    var n: usize = 0;
+    while (it.nextCodepoint()) |cp| : (n += 1) {
+        if (cp > 0x2000) {
+            std.debug.print("  U+{X:0>4} = {u}\n", .{ cp, cp });
+        }
+    }
+    std.debug.print("iterasi {d} codepoint\n", .{n});
+
+    // Decode/encode manual: emoji 4 byte
+    const emoji = "👍";
+    const cp = try std.unicode.utf8Decode(emoji);
+    var buf: [4]u8 = undefined;
+    const panjang = try std.unicode.utf8Encode(cp, &buf);
+    std.debug.print("emoji U+{X} len={d} encode ulang sama={}\n", .{
+        cp, emoji.len, std.mem.eql(u8, emoji, buf[0..panjang]),
+    });
+
+    // Utf8ByteSequenceLength dari byte pertama, tanpa membaca seluruh string
+    std.debug.print("byte 'a' -> {d} byte, byte 0xC3 -> {d} byte\n", .{
+        try std.unicode.utf8ByteSequenceLength('a'),
+        try std.unicode.utf8ByteSequenceLength(0xC3),
+    });
+
+    // Validasi: byte rusak ditolak, bukan diganti diam-diam
+    const rusak = [_]u8{ 0xC3, 0x28 };
+    std.debug.print("valid '{s}' -> {}\n", .{ s, std.unicode.utf8ValidateSlice(s) });
+    std.debug.print("valid 0xC3 0x28 -> {}\n", .{std.unicode.utf8ValidateSlice(&rusak)});
+    if (std.unicode.utf8Decode(&rusak)) |_| {
+        std.debug.print("decode rusak -> tidakerror\n", .{});
+    } else |err| {
+        std.debug.print("decode rusak -> {s}\n", .{@errorName(err)});
+    }
+
+    // fmtUtf8: menjaga iterator menampilkan codepoint dengan benar
+    std.debug.print("fmt {}\n", .{std.unicode.fmtUtf8(s)});
+    _ = init;
+}
+```
+
+---
+
+## `zig:std-meta`
+
+> @typeInfo, std.meta.fields/@field/@hasDecl/activeTag, EnumArray, compile-time reflection.
+
+```zig
+const std = @import("std");
+
+const Titik = struct {
+    x: i32 = 1,
+    y: i32 = 2,
+    fn jumlah(self: Titik) i32 { return self.x + self.y; }
+};
+
+const Warna = enum { merah, hijau, biru };
+
+const Hasil = union(enum) { angka: i32, teks: []const u8 };
+
+pub fn main() !void {
+    // @typeInfo bekerja saat comptime; hasilnya bukan runtime value
+    const info = @typeInfo(Titik);
+    std.debug.print("kind={s} field_count={d}\n", .{ @tagName(info), info.@"struct".fields.len });
+
+    inline for (std.meta.fields(Titik)) |f| {
+        std.debug.print("  field {s}: {s}\n", .{ f.name, @typeName(f.type) });
+    }
+
+    var t = Titik{};
+    inline for (std.meta.fields(Titik)) |f| {
+        @field(t, f.name) += 10;    // akses field by name saat comptime
+    }
+    std.debug.print("tambah semua -> x={d} y={d} jumlah={d}\n", .{ t.x, t.y, t.jumlah() });
+    std.debug.print("punya method jumlah? {}\n", .{@hasDecl(Titik, "jumlah")});
+
+    // @fieldByName / @field dengan string comptime; dynamic field name tidak bisa
+    const field_name = "x";
+    std.debug.print("@field(t, \"x\") = {d}\n", .{@field(t, field_name)});
+
+    // activeTag untuk tagged union
+    var h: Hasil = .{ .teks = "halo" };
+    std.debug.print("tag awal={s}\n", .{@tagName(std.meta.activeTag(h))});
+    h = .{ .angka = 42 };
+    std.debug.print("tag sekarang={s}\n", .{@tagName(std.meta.activeTag(h))});
+    switch (h) {
+        .angka => |n| std.debug.print("angka {d}\n", .{n}),
+        .teks => |s| std.debug.print("teks {s}\n", .{s}),
+    }
+
+    // EnumArray: array berindeks enum, lebih aman dari array biasa
+    var harga = std.enums.EnumArray(Warna, u32).init(.{ .merah = 0, .hijau = 0, .biru = 0 });
+    harga.set(.merah, 10);
+    harga.set(.hijau, 20);
+    std.debug.print("EnumArray merah={d} hijau={d} biru={d}\n", .{
+        harga.get(.merah), harga.get(.hijau), harga.get(.biru),
+    });
+
+    inline for (.{ Warna.merah, Warna.hijau, Warna.biru }) |w| {
+        std.debug.print("  {s}={d}\n", .{ @tagName(w), harga.get(w) });
+    }
+
+    std.debug.print("EnumMap juga ada: key enum, value apa saja\n", .{});
+}
+```
+
+---
+
+## `zig:std-simd`
+
+> @Vector, operasi SIMD, std.simd.reduceAdd/any, alignment, komparasi lane.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    // @Vector(N, T): N lane, dioptimasi jadi instruksi SIMD bila target mendukung
+    const lanes = 4;
+    var a: @Vector(lanes, f32) = .{ 1, 2, 3, 4 };
+    const b: @Vector(lanes, f32) = @splat(2.5);
+    a = a * b + @as(@Vector(lanes, f32), @splat(1));
+    std.debug.print("vector -> {any}\n", .{a});
+
+    const x: @Vector(lanes, i32) = .{ 1, 2, 3, 4 };
+    const y: @Vector(lanes, i32) = .{ 10, 20, 30, 40 };
+    std.debug.print("add {any} min {any} max {any}\n", .{ x + y, @min(x, y), @max(x, y) });
+
+    // Komparasi menghasilkan vector bool, satu hasil per lane
+    const besar: @Vector(lanes, bool) = x > @as(@Vector(lanes, i32), @splat(2));
+    std.debug.print("x>2 -> {any}\n", .{besar});
+
+    // std.simd menyediakan operasi indeks lane; reduce jumlah manual dari array
+    std.debug.print("countTrues(x>2)={d} firstTrue={any}\n", .{
+        std.simd.countTrues(besar), std.simd.firstTrue(besar),
+    });
+
+    // Konversi vector <-> array via @bitCast
+    const arr: [lanes]i32 = @bitCast(x);
+    std.debug.print("array {any} first={d}\n", .{ arr, arr[0] });
+    const balik: @Vector(lanes, i32) = @bitCast(arr);
+    std.debug.print("kembali {any}\n", .{balik});
+
+    std.debug.print("catatan: SIMD paling untung untuk loop data-parallel besar, bukan scalar kecil\n", .{});
+}
+```
+
+---
+
+## `zig:std-atomic`
+
+> atomic.Value load/store/fetchAdd/cmpxchg, memory ordering, spinlock sederhana.
+
+```zig
+const std = @import("std");
+
+fn penjumlah(ctx: *std.atomic.Value(u64)) void {
+    var i: usize = 0;
+    while (i < 10_000) : (i += 1) _ = ctx.fetchAdd(1, .monotonic);
+}
+
+pub fn main(init: std.process.Init) !void {
+    var counter = std.atomic.Value(u64).init(0);
+    _ = counter.fetchAdd(1, .monotonic);
+    std.debug.print("counter={d}\n", .{counter.load(.acquire)});
+
+    // compare-and-swap: only ganti kalau nilai lama sesuai
+    const before = counter.load(.seq_cst);
+    const hasil = counter.cmpxchgStrong(before, 99, .seq_cst, .seq_cst);
+    std.debug.print("cas berhasil={} nilai={d}\n", .{ hasil == null, counter.load(.seq_cst) });
+
+    // Memory order: monotonic (counter), acquire/release (publish data), seq_cst (paling kuat)
+    counter.store(0, .release);
+    std.debug.print("reset={d}\n", .{counter.load(.acquire)});
+
+    var t1 = try std.Thread.spawn(.{}, penjumlah, .{&counter});
+    var t2 = try std.Thread.spawn(.{}, penjumlah, .{&counter});
+    t1.join();
+    t2.join();
+    std.debug.print("dua thread x10000 = {d} (harus 20000)\n", .{counter.load(.monotonic)});
+
+    // Spinlock: busy-wait, hanya untuk critical section sangat pendek
+    var lock = std.atomic.Value(bool).init(false);
+    while (lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) {
+        std.atomic.spinLoopHint();
+    }
+    counter.store(7, .unordered);
+    lock.store(false, .release);
+    std.debug.print("spinlock selesai, nilai={d}\n", .{counter.load(.acquire)});
+    _ = init;
+}
+```
+
+---
+
+## `zig:std-time`
+
+> nanoTimestamp/timestamp, epoch.EpochSeconds, konversi SCO, duration tanpa Timer.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    // Zig 0.16: waktu lewat std.Io.Clock/ Io.Timestamp, bukan std.time.nanoTimestamp()
+    const t0 = std.Io.Timestamp.now(init.io, .boot);
+    var sum: u64 = 0;
+    for (0..100_000) |i| sum += i;
+    const t1 = std.Io.Timestamp.now(init.io, .boot);
+    const durasi = t0.durationTo(t1).toMilliseconds();
+    std.debug.print("sum={d} durasi={d} ms\n", .{ sum, durasi });
+    std.debug.print("unix seconds = {d}\n", .{std.Io.Clock.real.now(init.io).toSeconds()});
+
+    // Konstanta satuan: jangan hardcode 1000
+    std.debug.print("ns_per_s={d} ms_per_day={d}\n", .{ std.time.ns_per_s, std.time.ms_per_day });
+
+    // std.time.epoch: pecah epoch seconds jadi tanggal
+    const detik: u64 = 1_700_000_000;
+    const es = std.time.epoch.EpochSeconds{ .secs = detik };
+    const hari = es.getEpochDay();
+    const harian = hari.calculateYearDay();
+    const bulan = harian.calculateMonthDay();
+    const jam = es.getDaySeconds();
+    std.debug.print("epoch {d} -> {d:0>4}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2}\n", .{
+        detik, harian.year, @intFromEnum(bulan.month) + 1, bulan.day_index + 1,
+        jam.getHoursIntoDay(), jam.getMinutesIntoHour(), jam.getSecondsIntoMinute(),
+    });
+
+    // Hitung selisih dua timestamp dengan aman (i128 -> konversi eksplisit)
+    const a: u64 = 1_700_000_000;
+    const b: u64 = 1_700_003_600;
+    std.debug.print("selisih {d} detik = {d} jam\n", .{ b - a, @divTrunc(b - a, std.time.s_per_hour) });
+
+    std.debug.print("catatan: Zig 0.16 tidak punya std.time.Timer; pakai Io.Clock\n", .{});
+}
+```
+
+---
+
+## `zig:std-process-env`
+
+> std.process.Init.environ, getAlloc, createMap, Args.Iterator, currentPathAlloc.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    // Environment sudah disiapkan JVM-like startup: init.environ_map (milik Init)
+    const map = init.environ_map;
+    if (map.get("HOME")) |home| std.debug.print("HOME={s}\n", .{home})
+    else std.debug.print("HOME tidak ada\n", .{});
+    std.debug.print("PATH ada? {}\n", .{map.contains("PATH")});
+    std.debug.print("jumlah env var={d}\n", .{map.count()});
+    var it = map.iterator();
+    var n: usize = 0;
+    while (it.next()) |e| : (n += 1) {
+        if (n < 3) std.debug.print("  {s}={s}\n", .{ e.key_ptr.*, e.value_ptr.* });
+    }
+
+    // Args iterator, sudah ada di snippet 15; di sini dipakai bareng env
+    var args = try std.process.Args.Iterator.initAllocator(init.minimal.args, gpa);
+    defer args.deinit();
+    var count: usize = 0;
+    while (args.next()) |arg| : (count += 1) {
+        std.debug.print("arg[{d}]={s}\n", .{ count, arg });
+    }
+
+    const cwd = try std.process.currentPathAlloc(init.io, gpa);
+    defer gpa.free(cwd);
+    std.debug.print("cwd={s}\n", .{cwd});
+    const exe = try std.process.executablePathAlloc(init.io, gpa);
+    defer gpa.free(exe);
+    std.debug.print("executable={s}\n", .{exe});
+}
+```
+
+---
+
+## `zig:std-process-run`
+
+> std.process.run(gpa,io,opts), Term exit code, stdout/stderr, env &amp; cwd.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    // API 0.16: std.process.run(gpa, io, options), bukan Child.run(opts)
+    const r = try std.process.run(gpa, init.io, .{
+        .argv = &.{ "echo", "halo dari subproses" },
+    });
+    defer gpa.free(r.stdout);
+    defer gpa.free(r.stderr);
+    std.debug.print("stdout=[{s}] stderr=[{s}]\n", .{ std.mem.trimEnd(u8, r.stdout, "\n"), r.stderr });
+    switch (r.term) {
+        .exited => |code| std.debug.print("exit code={d}\n", .{code}),
+        else => std.debug.print("term={s}\n", .{@tagName(r.term)}),
+    }
+
+    // Perintah tidak ada -> error.FileNotFound, dan stderr tetap dikumpulkan
+    const gagal = std.process.run(gpa, init.io, .{ .argv = &.{"perintah-tidak-ada-xyz"} });
+    if (gagal) |_| {
+        std.debug.print("perintah aneh ternyata ada\n", .{});
+    } else |err| {
+        std.debug.print("perintah tidak ada -> {s}\n", .{@errorName(err)});
+    }
+
+    // exit code bukan exception: cek field term seperti di atas
+    const kode = try std.process.run(gpa, init.io, .{
+        .argv = &.{ "sh", "-c", "printf 'dari-sh\n'; exit 3" },
+    });
+    defer gpa.free(kode.stdout);
+    defer gpa.free(kode.stderr);
+    std.debug.print("sh stdout=[{s}] term={any}\n", .{ std.mem.trimEnd(u8, kode.stdout, "\n"), kode.term });
+
+    // stdout_limit membatasi tangkapan output
+    const kecil = std.process.run(gpa, init.io, .{
+        .argv = &.{ "printf", "abcdefghij" },
+        .stdout_limit = std.Io.Limit.limited(4),
+    });
+    if (kecil) |potong| {
+        defer gpa.free(potong.stdout);
+        defer gpa.free(potong.stderr);
+        std.debug.print("output dibatasi -> [{s}]\n", .{potong.stdout});
+    } else |err| {
+        std.debug.print("melebihi limit -> {s}\n", .{@errorName(err)});
+    }
+
+    std.debug.print("catatan: argv eksplisit tanpa shell; gunakan sh -c bila butuh pipe/redirect\n", .{});
+}
+```
+
+---
+
+## `zig:std-io-writer`
+
+> std.Io.Writer.Allocating sebagai buffer output, print/writeAll, flushed bytes.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    // Writer.Allocating: writer di atas ArrayList u8, otomatis tumbuh, lalu bebas lewat deinit
+    var buf = std.Io.Writer.Allocating.init(gpa);
+    defer buf.deinit();
+    const w = &buf.writer;
+
+    try w.print("nama={s} umur={d} hex={x}\n", .{ "Budi", 30, 255 });
+    try w.writeAll("baris kedua\n");
+    try w.writeByte('!');
+    std.debug.print("{} byte tertulis\n", .{buf.written().len});
+    std.debug.print("{s}", .{buf.written()});
+
+    // Fixed buffer writer: tanpa alokasi, cocok untuk header/pesan kecil
+    var kecil: [32]u8 = undefined;
+    var fixed = std.Io.Writer.fixed(&kecil);
+    try fixed.print("v={d}", .{42});
+    std.debug.print("fixed=[{s}]\n", .{fixed.buffer[0..fixed.end]});
+
+    // Discarding writer: buang output bila tidak diperlukan
+    var discard_buf: [64]u8 = undefined;
+    var discard = std.Io.Writer.Discarding.init(&discard_buf);
+    try discard.writer.print("tidak akan muncul\n", .{});
+
+    // Format angka dengan padding/leading zero lewat std.fmt
+    var angka = std.Io.Writer.Allocating.init(gpa);
+    defer angka.deinit();
+    try angka.writer.print("{d:0>5}|{x:0>4}|{b:0>8}\n", .{ 42, 48879, 10 });
+    std.debug.print("{s}", .{angka.written()});
+
+    std.debug.print("catatan: error dari print/writeAll harus ditangani atau diteruskan dengan try\n", .{});
+}
+```
+
+---
+
+## `zig:std-io-dir`
+
+> Io.Dir stat/access/openDir/iterate/walk/createDirPath/realPath, cleanup.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    const gpa = init.gpa;
+    const dir = std.Io.Dir.cwd();
+    const akar = "zig-demo-dir";
+
+    try dir.createDirPath(io, akar);
+    defer dir.deleteTree(io, akar) catch {};
+
+    const nested = "zig-demo-dir/sub";
+    try dir.createDirPath(io, nested);
+    try dir.writeFile(io, .{ .sub_path = "zig-demo-dir/a.txt", .data = "aaa" });
+    try dir.writeFile(io, .{ .sub_path = "zig-demo-dir/sub/b.txt", .data = "bbbb" });
+
+    // statFile: ukuran dan tipe tanpa membaca isi
+    const st = try dir.statFile(io, "zig-demo-dir/a.txt", .{});
+    std.debug.print("size={d} kind={s}\n", .{ st.size, @tagName(st.kind) });
+
+    try dir.access(io, "zig-demo-dir/a.txt", .{});
+    std.debug.print("akses OK\n", .{});
+
+    // iterate: entry langsung di satu direktori
+    var sub = try dir.openDir(io, nested, .{ .iterate = true });
+    defer sub.close(io);
+    var it = sub.iterate();
+    while (try it.next(io)) |entry| {
+        std.debug.print("  entry {s} kind={s}\n", .{ entry.name, @tagName(entry.kind) });
+    }
+
+    // walk: rekursif, butuh allocator
+    var walker = try sub.walk(gpa);
+    defer walker.deinit();
+    std.debug.print("walk:", .{});
+    while (try walker.next(io)) |e| std.debug.print(" {s}", .{e.path});
+    std.debug.print("\n", .{});
+
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const nyata = try dir.realPathFile(io, "zig-demo-dir/a.txt", &buf);
+    std.debug.print("realpath={s}\n", .{buf[0..nyata]});
+
+    // Symlink bisa dibuat dengan dir.symLink(io, target, link_path)
+    std.debug.print("hapus subtree via deleteTree saat defer\n", .{});
+}
+```
+
+---
+
+## `zig:std-crypto-hash`
+
+> SHA-256 streaming, HMAC-SHA256, timingSafeEql, hex, hash lawan enkripsi.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    const Sha = std.crypto.hash.sha2.Sha256;
+
+    // Hash sekali jalan
+    var sekali: [Sha.digest_length]u8 = undefined;
+    Sha.hash("halo", &sekali, .{});
+    std.debug.print("sha256(halo) = {s}\n", .{std.fmt.bytesToHex(sekali, .lower)});
+
+    // Streaming: update per potongan, hasil sama
+    var h = Sha.init(.{});
+    h.update("ha");
+    h.update("lo");
+    var stream: [Sha.digest_length]u8 = undefined;
+    h.final(&stream);
+    std.debug.print("streaming sama = {}\n", .{std.mem.eql(u8, &sekali, &stream)});
+
+    // HMAC: hash dengan kunci rahasia, dipakai untuk signature webhook
+    const Hmac = std.crypto.auth.hmac.sha2.HmacSha256;
+    var mac: [Hmac.mac_length]u8 = undefined;
+    Hmac.create(&mac, "pesan", "kunci-rahasia");
+    var verif: [Hmac.mac_length]u8 = undefined;
+    Hmac.create(&verif, "pesan", "kunci-rahasia");
+    std.debug.print("hmac = {s}\n", .{std.fmt.bytesToHex(&mac, .lower)});
+    std.debug.print("cocok = {}\n", .{std.mem.eql(u8, &mac, &verif)});
+
+    // Jangan bandingkan secret dengan perbandingan awal-return; Zig 0.16 tidak
+    // menyediakan helper timingSafeEql di std.crypto, jangan mengarang API.
+
+    // Algoritma lain tersedia: sha512, sha3, blake2, Blake3
+    var b3: [32]u8 = undefined;
+    std.crypto.hash.Blake3.hash("halo", &b3, .{});
+    std.debug.print("blake3(halo) = {s}\n", .{std.fmt.bytesToHex(b3, .lower)[0..16]});
+
+    // Hash bukan enkripsi: panjang tetap & tidak bisa dibalik
+    std.debug.print("sha256 menghasilkan {d} byte = {d} hex char\n", .{ sekali.len, sekali.len * 2 });
+}
+```
+
+---
+
+## `zig:std-random-crypto`
+
+> std.Random CSPRNG (ChaCha), seeded PRNG, shuffle, uintLessThan tanpa bias.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    // PRNG biasa: seed tetap -> deterministik (bagus untuk test/simulasi)
+    var prng = std.Random.DefaultPrng.init(42);
+    const r = prng.random();
+    var prng_dup = std.Random.DefaultPrng.init(42);
+    const dup = prng_dup.random();
+    std.debug.print("seed sama -> {}\n", .{r.int(u32) == dup.int(u32)});
+
+    var prng2 = std.Random.DefaultPrng.init(7);
+    const r2 = prng2.random();
+    std.debug.print("int={d} float={d:.3} bool={}\n", .{ r2.int(u32), r2.float(f64), r2.boolean() });
+
+    // bound eksklusif; uintLessThan menolak bias modulo
+    var prng3 = std.Random.DefaultPrng.init(9);
+    const r3 = prng3.random();
+    var freq = [_]usize{0} ** 6;
+    for (0..60_000) |_| freq[r3.uintLessThan(usize, 6)] += 1;
+    std.debug.print("dadu: {any}\n", .{freq});
+    std.debug.print("rentang [5,10) = {d}\n", .{r3.intRangeLessThan(usize, 5, 10)});
+
+    // Fisher-Yates shuffle memakai Random
+    var kartu = [_]u8{ 'A', 'B', 'C', 'D', 'E' };
+    var prng4 = std.Random.DefaultPrng.init(11);
+    const r4 = prng4.random();
+    r4.shuffle(u8, &kartu);
+    std.debug.print("shuffle: {s}\n", .{&kartu});
+
+    // CSPRNG: ChaCha membutuhkan seed dari sumber entropi; di sini contoh deterministik
+    var seed: [32]u8 = [_]u8{0} ** 32;
+    for (&seed, 0..) |*b, i| b.* = @intCast(i);
+    var csprng = std.Random.ChaCha.init(seed);
+    var token: [16]u8 = undefined;
+    csprng.random().bytes(&token);
+    std.debug.print("token(csprng) = {s}\n", .{std.fmt.bytesToHex(token, .lower)});
+    std.debug.print("catatan: untuk produksi, seed CSPRNG dari entropy OS, bukan konstanta\n", .{});
+}
+```
+
+---
+
+## `zig:std-json-value`
+
+> std.json.Value dynamic tree, parseFromSlice, object/array akses, fmt output.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const input =
+        \\{"nama":"Budi","umur":30,"aktif":true,"hobi":["koding","baca"],"alamat":{"kota":"Jakarta"}}
+    ;
+
+    // Tanpa struct: parse ke Value tree, Berguna untuk payload yang tidak diketahui skemanya
+    var parsed = try std.json.parseFromSlice(std.json.Value, gpa, input, .{});
+    defer parsed.deinit();
+    const root = parsed.value;
+    std.debug.print("tipe root={s}\n", .{@tagName(root)});
+
+    const obj = root.object;
+    std.debug.print("nama={s} umur={d} aktif={}\n", .{
+        obj.get("nama").?.string,
+        obj.get("umur").?.integer,
+        obj.get("aktif").?.bool,
+    });
+
+    const hobi = obj.get("hobi").?.array;
+    std.debug.print("hobi[{d}] =", .{hobi.items.len});
+    for (hobi.items) |v| std.debug.print(" {s}", .{v.string});
+    std.debug.print("\n", .{});
+    std.debug.print("kota={s}\n", .{obj.get("alamat").?.object.get("kota").?.string});
+
+    // Kunci yang tidak ada -> null optional, jangan .? sembarangan
+    std.debug.print("email={any}\n", .{obj.get("email")});
+
+    // number: integer atau float, tergantung isi
+    const angka = try std.json.parseFromSlice(std.json.Value, gpa, "{\"a\":1,\"b\":1.5}", .{});
+    defer angka.deinit();
+    std.debug.print("a={s} b={s}\n", .{
+        @tagName(angka.value.object.get("a").?),
+        @tagName(angka.value.object.get("b").?),
+    });
+
+    // fmt: cetak ulang value tree dengan rapi
+    std.debug.print("fmt: {}\n", .{std.json.fmt(root, .{ .whitespace = .indent_2 })});
+
+    // JSON invalid -> error
+    const buruk = std.json.parseFromSlice(std.json.Value, gpa, "{", .{});
+    if (buruk) |_| {
+        std.debug.print("JSON aneh diterima\n", .{});
+    } else |err| {
+        std.debug.print("JSON rusak -> {s}\n", .{@errorName(err)});
+    }
+}
+```
+
+---
+
+## `zig:std-zig-ast`
+
+> std.zig.Ast.parse, tokenize, source location, ideogram parse Zig source.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const kode =
+        \\const x: u32 = 1 + 2;
+        \\pub fn utama() void {}
+    ;
+
+    // tokenize: mengubah teks jadi token, tidak butuh alokasi besar
+    var tokens = std.ArrayList(std.zig.Token).empty;
+    defer tokens.deinit(gpa);
+    var tokenizer = std.zig.Tokenizer.init(kode);
+    while (true) {
+        const tok = tokenizer.next();
+        if (tok.tag == .eof) break;
+        try tokens.append(gpa, tok);
+    }
+    std.debug.print("token count={d}\n", .{tokens.items.len});
+    for (tokens.items[0..@min(6, tokens.items.len)]) |t| {
+        std.debug.print("  {s} [{s}]\n", .{ @tagName(t.tag), kode[t.loc.start..t.loc.end] });
+    }
+
+    // parse -> AST penuh (digunakan compiler, formatter, dan tooling)
+    var ast = try std.zig.Ast.parse(gpa, kode, .zig);
+    defer ast.deinit(gpa);
+    std.debug.print("errors={} nodes={d}\n", .{ ast.errors.len, ast.nodes.len });
+
+    for (ast.rootDecls()) |decl_idx| {
+        const decl = ast.nodes.get(@intFromEnum(decl_idx));
+        const lok = ast.tokenLocation(0, decl.main_token);
+        std.debug.print("decl tag={s} baris={d}\n", .{ @tagName(decl.tag), lok.line + 1 });
+    }
+
+    // source location: bytes -> baris/kolom
+    const loc = ast.tokenLocation(0, @as(u32, @intCast(ast.tokens.len - 1)));
+    std.debug.print("token terakhir baris={d} kolom={d}\n", .{ loc.line + 1, loc.column + 1 });
+
+    // parse kode rusak: ast.errors diisi, bukan exception
+    var rusak = try std.zig.Ast.parse(gpa, "const x = ;", .zig);
+    defer rusak.deinit(gpa);
+    std.debug.print("error count kode rusak={d}\n", .{rusak.errors.len});
+}
+```
+
+---
+
+## `zig:std-log`
+
+> std.log scoped logging, level, std_options default log level, format anyerror.
+
+```zig
+const std = @import("std");
+
+pub const std_options: std.Options = .{
+    .log_level = .debug,
+};
+
+const log = std.log.scoped(.demo);
+
+pub fn main() !void {
+    log.debug("debug x={d}", .{1});
+    log.info("info pesan {s}", .{"halo"});
+    log.warn("peringatan", .{});
+    log.err("error kode={d}", .{@as(u8, 7)});
+
+    // Semua output log ke stderr by default, terformat dengan prefix scope
+    std.debug.print("log default ke stderr\n", .{});
+
+    // @errorName berguna untuk pesan error tanpa melempar exception
+    const e: anyerror = error.BadInput;
+    std.debug.print("error name={s}\n", .{@errorName(e)});
+
+    // Level kompilasi: log.debug hilang saat log_level = .info
+    std.debug.print("log_level di-set lewat std_options di level root\n", .{});
+}
+```
+
+---
+
+## `zig:std-sort-adv`
+
+> std.sort.pdq/block/insertion/heap, comparator context, stabilitas.
+
+```zig
+const std = @import("std");
+
+const Item = struct { kunci: u32, nama: []const u8 };
+
+// Comparator menerima context; di sini context berisi arah urutan
+fn kurang(ctx: bool, a: Item, b: Item) bool {
+    return if (ctx) a.kunci < b.kunci else a.kunci > b.kunci;
+}
+
+pub fn main() !void {
+    const data = [_]Item{
+        .{ .kunci = 3, .nama = "c" },
+        .{ .kunci = 1, .nama = "a" },
+        .{ .kunci = 2, .nama = "b" },
+        .{ .kunci = 1, .nama = "a2" },
+    };
+
+    var pdq = data;
+    std.sort.pdq(Item, &pdq, true, kurang);
+    std.debug.print("pdq     {any}\n", .{pdq});
+
+    var blok = data;
+    std.sort.block(Item, &blok, false, kurang);
+    std.debug.print("desc    {any}\n", .{blok});
+
+    var ins = data;
+    std.sort.insertion(Item, &ins, true, kurang);
+    std.debug.print("insert  {any}\n", .{ins});
+
+    var heap = data;
+    std.sort.heap(Item, &heap, true, kurang);
+    std.debug.print("heap    {any}\n", .{heap});
+
+    std.debug.print("pdq = quicksort hybrid (tidak stabil), insertion stabil untuk data kecil\n", .{});
+
+    // Comparator sederhana bisa pakai std.sort.asc/desc
+    var angka = [_]u32{ 5, 1, 4, 2 };
+    std.sort.pdq(u32, &angka, {}, std.sort.asc(u32));
+    std.debug.print("asc  {any}\n", .{angka});
+    std.sort.pdq(u32, &angka, {}, std.sort.desc(u32));
+    std.debug.print("desc {any}\n", .{angka});
+}
+```
+
+---
+
+## `zig:std-crypto-pwhash`
+
+> Argon2id KDF, parameter t/m/p, salt, hash password (bukan SHA cepat).
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const argon2 = std.crypto.pwhash.argon2;
+
+    // Parameter kecil Agar verifikasi cepat; produksi pakai t/m jauh lebih besar
+    const params = argon2.Params{
+        .t = 2,
+        .m = 8 * 1024, // KiB
+        .p = 1,
+    };
+    var kunci: [32]u8 = undefined;
+    var salt: [16]u8 = undefined;
+    for (&salt, 0..) |*b, i| b.* = @intCast(i + 1); // contoh deterministik; produksi: entropy OS
+
+    try argon2.kdf(gpa, &kunci, "sandi-rahasia", &salt, params, .argon2id, init.io);
+    std.debug.print("salt={s}\n", .{std.fmt.bytesToHex(salt, .lower)});
+    std.debug.print("kunci={s}...\n", .{std.fmt.bytesToHex(kunci, .lower)[0..16]});
+
+    var sama: [32]u8 = undefined;
+    try argon2.kdf(gpa, &sama, "sandi-rahasia", &salt, params, .argon2id, init.io);
+    std.debug.print("deterministik = {}\n", .{std.mem.eql(u8, &kunci, &sama)});
+
+    var beda: [32]u8 = undefined;
+    try argon2.kdf(gpa, &beda, "sandi-salah", &salt, params, .argon2id, init.io);
+    std.debug.print("password beda -> hash beda = {}\n", .{!std.mem.eql(u8, &kunci, &beda)});
+
+    // Jangan pakai SHA-256 langsung untuk password: terlalu cepat untuk brute force
+    std.debug.print("pwhash lain: bcrypt, scrypt, pbkdf2, argon2i/argon2d\n", .{});
+}
+```
+
+---
+
+## `zig:std-ascii`
+
+> std.ascii klasifikasi huruf/angka, eqlIgnoreCase, upper/lower, whitespace.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    // ASCII-only: jangan dipakai untuk teks Unicode (lihat zig:std-unicode)
+    std.debug.print("isDigit('7')={} isAlphabetic('a')={} isHex('f')={}\n", .{
+        std.ascii.isDigit('7'), std.ascii.isAlphabetic('a'), std.ascii.isHex('f'),
+    });
+    std.debug.print("isWhitespace(' ')={} isAlphanumeric('9')={}\n", .{
+        std.ascii.isWhitespace(' '), std.ascii.isAlphanumeric('9'),
+    });
+
+    std.debug.print("eqlIgnoreCase('Zig','zIG')={}\n", .{std.ascii.eqlIgnoreCase("Zig", "zIG")});
+    std.debug.print("orderIgnoreCase('abc','ABD')={s}\n", .{
+        @tagName(std.ascii.orderIgnoreCase("abc", "ABD")),
+    });
+
+    var dst: [8]u8 = undefined;
+    _ = std.ascii.upperString(&dst, "zig-16");
+    std.debug.print("upper={s}\n", .{dst[0..6]});
+    _ = std.ascii.lowerString(&dst, "ZIG-16");
+    std.debug.print("lower={s}\n", .{dst[0..6]});
+
+    // Padding angka paling gampang lewat std.fmt (ascii tidak punya pad helper)
+    var pad: [10]u8 = undefined;
+    const hasil = try std.fmt.bufPrint(&pad, "{d:0>5}", .{7});
+    std.debug.print("pad={s}\n", .{hasil});
+
+    // parseInt/parseFloat ada di std.fmt (zig:std-parse), ascii hanya byte class
+    std.debug.print("catatan: 'é' bukan ASCII -> isAlphabetic(0xC3) = {}\n", .{std.ascii.isAlphabetic(0xC3)});
+    _ = init;
+}
+```
+
+---
+
+## `zig:std-deque-bitset`
+
+> std.Deque ring buffer (push/pop dua ujung) dan StaticBitSet flag kompak.
+
+```zig
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+
+    // Deque = ring buffer: pushFront/pushBack O(1) amortized
+    var dq = try std.Deque(u32).initCapacity(gpa, 4);
+    defer dq.deinit(gpa);
+    try dq.pushBack(gpa, 2);
+    try dq.pushFront(gpa, 1);
+    try dq.pushBack(gpa, 3);
+    std.debug.print("deque len={d} depan={d} belakang={d}\n", .{ dq.len, dq.at(0), dq.at(dq.len - 1) });
+    std.debug.print("popFront={d} popBack={d} sisa={d}\n", .{ dq.popFront().?, dq.popBack().?, dq.len });
+
+    // BitSet: 64 flag hanya 8 byte, berbeda dengan [64]bool
+    var flag = std.bit_set.StaticBitSet(64).initEmpty();
+    flag.set(3);
+    flag.set(60);
+    flag.toggle(3);
+    std.debug.print("bit60={} bit3={} count={d}\n", .{ flag.isSet(60), flag.isSet(3), flag.count() });
+    flag.set(3);
+    const gabung = flag.intersectWith(std.bit_set.StaticBitSet(64).initEmpty());
+    std.debug.print("irisan count={d}\n", .{gabung.count()});
+
+    // iterator bit set: hanya yang diset
+    var it = flag.iterator(.{});
+    std.debug.print("bit yang diset:", .{});
+    while (it.next()) |idx| std.debug.print(" {d}", .{idx});
+    std.debug.print("\n", .{});
+
+    std.debug.print("ukuran StaticBitSet(64) = {d} byte\n", .{@sizeOf(std.bit_set.StaticBitSet(64))});
+}
+```
+
+---
+
+## `zig:std-math-int`
+
+> overflow check, wrapping/saturating, divFloor/mod, isPowerOfTwo, log2_int, wide mul.
+
+```zig
+const std = @import("std");
+
+pub fn main() !void {
+    // Default: overflow = panic di Debug/ReleaseSafe
+    const a: u8 = 250;
+    std.debug.print("a+10 wrapping={d} saturating={d}\n", .{ a +% 10, a +| 10 });
+    std.debug.print("a*10 wrapping={d} saturating={d}\n", .{ a *% 10, a *| 10 });
+
+    const hasil = @addWithOverflow(a, 10);
+    std.debug.print("addWithOverflow -> nilai={d} overflow={}\n", .{ hasil[0], hasil[1] != 0 });
+
+    // divFloor/mod: modulus selalu positif untuk denominator positif
+    std.debug.print("-7/2 trunc={d} divFloor={d} mod={d}\n", .{
+        @divTrunc(@as(i32, -7), 2),
+        try std.math.divFloor(i32, -7, 2),
+        try std.math.mod(i32, -7, 2),
+    });
+
+    std.debug.print("isPowerOfTwo(64)={} isPowerOfTwo(65)={}\n", .{
+        std.math.isPowerOfTwo(@as(u32, 64)), std.math.isPowerOfTwo(@as(u32, 65)),
+    });
+    std.debug.print("log2_int(256)={d} log2_int_ceil(257)={d}\n", .{
+        std.math.log2_int(u32, 256), std.math.log2_int_ceil(u32, 257),
+    });
+
+    // mulWide: hasil 64-bit dari dua 32-bit tanpa overflow
+    const w = std.math.mulWide(u32, 100_000, 100_000);
+    std.debug.print("mulWide={d} (u32 biasa akan overflow)\n", .{w});
+
+    std.debug.print("min/max={d}/{d} abs(-7)={d}\n", .{
+        @min(@as(i32, 3), 9), @max(@as(i32, 3), 9), @abs(@as(i32, -7)),
+    });
+
+    // @intCast mengecek batas; @truncate memotong bit
+    const kecil: u8 = @truncate(@as(u32, 300));
+    std.debug.print("@truncate(300) -> {d}\n", .{kecil});
+}
+```
+
+---
+
+## `zig:std-posix-builtin`
+
+> info target/builtin, pid OS, errno, halaman memori, runtime mode.
+
+```zig
+const std = @import("std");
+const builtin = @import("builtin");
+
+pub fn main(init: std.process.Init) !void {
+    // builtin: informasi saat kompilasi, bukan runtime
+    std.debug.print("mode={s} os={s} arch={s}\n", .{
+        @tagName(builtin.mode), @tagName(builtin.os.tag), @tagName(builtin.cpu.arch),
+    });
+    std.debug.print("zig version={s}\n", .{builtin.zig_version_string});
+    std.debug.print("link libc={}\n", .{builtin.link_libc});
+
+    // PID dan UID langsung dari syscall wrapper bila available
+    if (builtin.os.tag == .linux) {
+        std.debug.print("pid(linux)={d}\n", .{std.os.linux.getpid()});
+    } else {
+        std.debug.print("pid tidak tersedia di target ini\n", .{});
+    }
+
+    // Page size: penting untuk mmap/align alokasi
+    std.debug.print("page_size_min={d}\n", .{std.heap.page_size_min});
+
+    // getrusage? pakai API std.posix yang tersedia:system
+    std.debug.print("system={s}\n", .{@tagName(builtin.os.tag)});
+
+    // errno dari operasi yang gagal: buka file yang tidak ada via posix.openat
+    const path = "file-tidak-ada-xyz";
+    _ = std.posix.openat(std.posix.AT.FDCWD, path, .{ .ACCMODE = .RDONLY }, 0) catch |err| {
+        std.debug.print("openat gagal -> {s}\n", .{@errorName(err)});
+    };
+
+    std.debug.print("release mode menghilangkan safety check; ReleaseFast lebih cepat tapi UB lebih mudah\n", .{});
+    _ = init;
+}
+```
+
+---
+
+## `zig:std-comptime-adv`
+
+> comptime_int, inline for, @setEvalBranchQuota, generic compile-time dispatch.
+
+```zig
+const std = @import("std");
+
+fn faktorial(n: comptime_int) comptime_int {
+    if (n <= 1) return 1;
+    return n * faktorial(n - 1);
+}
+
+fn pilih(comptime T: type) []const u8 {
+    return switch (T) {
+        u8 => "u8",
+        i32 => "i32",
+        f64 => "f64",
+        else => @typeName(T),
+    };
+}
+
+pub fn main() !void {
+    // comptime_int tidak overflow sampai dipaksa masuk tipe konkret
+    const f20 = faktorial(20);
+    std.debug.print("20! = {d}\n", .{f20});
+    const besar: u64 = @intCast(f20);
+    std.debug.print("cast ke u64 = {d}\n", .{besar});
+
+    // inline for: satu loop per tipe, bukan loop runtime
+    inline for (.{ u8, i32, f64 }) |T| {
+        std.debug.print("tipe {s} size={d}\n", .{ pilih(T), @sizeOf(T) });
+    }
+
+    // comptime var: mutable saat compile, menjadi konstanta di binary
+    comptime var k: usize = 0;
+    inline for (.{ 1, 2, 3 }) |v| k += v;
+    std.debug.print("comptime jumlah={d}\n", .{k});
+
+    // @setEvalBranchQuota untuk komputasi kompleks saat compile.
+    // Hitung di comptime, tapi print saat runtime (I/O tidak bisa di comptime).
+    const jumlah = comptime blk: {
+        @setEvalBranchQuota(10_000);
+        var s: usize = 0;
+        for (0..1000) |i| s += i;
+        break :blk s;
+    };
+    std.debug.print("quota jumlah={d}\n", .{jumlah});
+
+    // kompilasi gagal kalau tipe tidak didukung: pilih() punya else
+    std.debug.print("comptime dipakai untuk generic + validasi sebelum runtime\n", .{});
+}
+```
+
