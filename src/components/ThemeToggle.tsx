@@ -1,5 +1,5 @@
 import { Palette, Check } from 'lucide-react';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, type Theme } from '@/hooks/use-theme';
 import { useState, useRef, useEffect } from 'react';
 
 const themes = [
@@ -25,7 +25,14 @@ const themes = [
 const ThemeToggle = () => {
     const { theme, setTheme } = useTheme();
     const [open, setOpen] = useState(false);
+    // Mount the list after hydration so server/client markup matches regardless
+    // of the locally saved theme.
+    const [mounted, setMounted] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
 
     useEffect(() => {
         const handler = (e: MouseEvent) => {
@@ -50,7 +57,9 @@ const ThemeToggle = () => {
                 className={`absolute right-0 z-50 mt-3 w-64 border-2 border-ink bg-surface shadow-retro transition-all duration-150 ${open ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-1 opacity-0'
                     }`}
             >
-                <ThemeList theme={theme} onSelect={setTheme} onClose={() => setOpen(false)} />
+                {mounted && (
+                    <ThemeList theme={theme} onSelect={setTheme} onClose={() => setOpen(false)} />
+                )}
             </div>
         </div>
     );
@@ -62,7 +71,7 @@ const ThemeList = ({
     onClose,
 }: {
     theme: string;
-    onSelect: (v: any) => void;
+    onSelect: (v: Theme) => void;
     onClose: () => void;
 }) => (
     <div className="max-h-[400px] overflow-y-auto p-2">

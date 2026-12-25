@@ -4,25 +4,50 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Renaldy Hidayat</title>
-  <meta name="description" content="React js vite blog using velite, tailwind and shadcn" />
+  <title>Renaldy Hidayat — Backend &amp; Systems Engineer</title>
+  <meta name="description" content="Portfolio and engineering notes by Renaldy Hidayat — backend systems, distributed messaging, observability, eBPF, and production case studies." />
   <meta name="author" content="Renaldy Hidayat" />
+  <meta name="theme-color" content="#1f1d19" />
 
   <link rel="icon" href="/favicon_dark.ico" type="image/x-icon" />
 
-  <meta property="og:title" content="Renaldy Hidayat" />
-  <meta property="og:description" content="React js vite blog using velite, tailwind and shadcn" />
+  <meta property="og:title" content="Renaldy Hidayat — Backend &amp; Systems Engineer" />
+  <meta property="og:description" content="Portfolio and engineering notes by Renaldy Hidayat — backend systems, distributed messaging, observability, eBPF, and production case studies." />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="https://renaldyhidayatt.github.io/og-image.png" />
   <meta property="og:url" content="https://renaldyhidayatt.github.io" />
   <meta property="og:site_name" content="Renaldy Hidayat" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:wght@400;600;700&display=swap"
-    rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-    rel="stylesheet" />
+
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+
+  <!-- Apply the saved theme before first paint (prevents flash + extra style recalc) -->
+  <script>
+    (function () {
+      try {
+        var themes = [
+          "light", "dark",
+          "retro-brutalism-dark", "retro-brutalism-light",
+          "gruvbox-light", "gruvbox-dark",
+          "everforest-light", "everforest-dark",
+          "tokyo-night", "tokyo-storm", "tokyo-moon",
+          "molokai-light", "molokai-dark",
+          "catppuccin-latte", "catppuccin-frappe",
+          "catppuccin-macchiato", "catppuccin-mocha"
+        ];
+        var theme = "retro-brutalism-dark";
+        try {
+          var saved = localStorage.getItem("theme");
+          if (saved && themes.indexOf(saved) !== -1) theme = saved;
+        } catch (e) {}
+        document.documentElement.classList.add(theme);
+        if (theme.indexOf("dark") === -1) {
+          var icon = document.querySelector('link[rel="icon"]');
+          if (icon) icon.setAttribute("href", "/favicon_light.ico");
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
 <body>

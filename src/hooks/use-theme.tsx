@@ -5,7 +5,7 @@ import React, {
   useState,
 } from 'react';
 
-type Theme =
+export type Theme =
   | 'retro-brutalism-dark'
   | 'retro-brutalism-light'
   | 'light'
@@ -45,7 +45,13 @@ interface ThemeProviderProps {
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(() => {
-    const saved = localStorage.getItem('theme');
+    if (typeof window === 'undefined') return 'retro-brutalism-dark';
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem('theme');
+    } catch {
+      saved = null;
+    }
     const validThemes: Theme[] = [
       'light', 'dark',
       'retro-brutalism-dark', 'retro-brutalism-light',

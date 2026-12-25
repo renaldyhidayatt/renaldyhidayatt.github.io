@@ -1,31 +1,42 @@
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
-import Blog from "./pages/Blog";
-import BlogPost from "./pages/BlogPost";
-import Portfolio from "./pages/Portfolio";
-import PortfolioProject from "./pages/PortfolioProject";
-import About from "./pages/About";
-import Sertifikat from "./pages/Sertifikat";
-import SertifikatDetail from "./pages/SertifikatDetail";
-import NotFound from "./pages/404";
 import { ThemeProvider } from "./hooks/use-theme";
-import Stats from "./pages/Stats";
-import Cheatsheet from "./pages/Cheatsheet";
-import CheatsheetDoc from "./pages/CheatsheetDoc";
+
+const Blog = lazy(() => import("./pages/Blog"));
+const BlogPost = lazy(() => import("./pages/BlogPost"));
+const Portfolio = lazy(() => import("./pages/Portfolio"));
+const PortfolioProject = lazy(() => import("./pages/PortfolioProject"));
+const About = lazy(() => import("./pages/About"));
+const Sertifikat = lazy(() => import("./pages/Sertifikat"));
+const SertifikatDetail = lazy(() => import("./pages/SertifikatDetail"));
+const NotFound = lazy(() => import("./pages/404"));
+const Stats = lazy(() => import("./pages/Stats"));
+const Cheatsheet = lazy(() => import("./pages/Cheatsheet"));
+const CheatsheetDoc = lazy(() => import("./pages/CheatsheetDoc"));
 
 const queryClient = new QueryClient();
 
-const App = () => (
-  <ThemeProvider >
+function RouteFallback() {
+  return (
+    <div
+      className="flex min-h-screen items-center justify-center bg-background text-foreground"
+      role="status"
+      aria-live="polite"
+    >
+      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-muted-foreground">
+        Loading…
+      </span>
+    </div>
+  );
+}
+
+const App = ({ routerWindow }: { routerWindow?: Window } = {}) => (
+  <ThemeProvider>
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <HashRouter>
+      <HashRouter window={routerWindow}>
+        <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/blog" element={<Blog />} />
@@ -40,9 +51,8 @@ const App = () => (
             <Route path="/stats" element={<Stats />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
-        </HashRouter>
-      </TooltipProvider>
-
+        </Suspense>
+      </HashRouter>
     </QueryClientProvider>
   </ThemeProvider>
 );

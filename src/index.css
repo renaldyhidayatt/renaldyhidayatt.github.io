@@ -1,3 +1,20 @@
+/* Self-hosted variable fonts — no third-party render-blocking requests */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -44,7 +61,11 @@
 
   --terminal-background: #0f1117;
   --terminal-text: #e2e8f0;
-  --terminal-muted: #64748b;
+  --terminal-muted: #8b98ab;
+  --terminal-green: #3fb950;
+  --terminal-blue: #79c0ff;
+  --terminal-yellow: #ffd580;
+  --terminal-red: #ff7b72;
 
   --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Courier New", monospace;
@@ -178,8 +199,8 @@
   --card-foreground: 42 45% 90%;
   --popover: 40 8% 16%;
   --popover-foreground: 42 45% 90%;
-  --primary: 10 75% 52%;
-  --primary-foreground: 42 100% 98%;
+  --primary: 12 85% 70%;
+  --primary-foreground: 45 19% 8%;
   --secondary: 85 28% 38%;
   --secondary-foreground: 42 45% 90%;
   --muted: 40 8% 22%;
@@ -190,7 +211,7 @@
   --destructive-foreground: 42 100% 98%;
   --border: 42 45% 90%;
   --input: 42 45% 90%;
-  --ring: 10 75% 52%;
+  --ring: 12 85% 70%;
   --radius: 0rem;
 
   --surface: hsl(var(--card));
@@ -701,9 +722,9 @@
 
     border: none;
 
-    background: var(--accent-light);
+    background: color-mix(in srgb, hsl(var(--primary)) 16%, hsl(var(--card)));
 
-    color: hsl(var(--primary)) !important;
+    color: hsl(var(--foreground)) !important;
 
     padding: 0.3rem 0.7rem;
 
@@ -799,7 +820,7 @@
   }
 
   .retro-btn-secondary:hover {
-    background-color: var(--accent-light);
+    background-color: color-mix(in srgb, hsl(var(--primary)) 14%, hsl(var(--card)));
   }
 
   .retro-btn-accent {
@@ -818,8 +839,8 @@
 
     padding: 0.1em 0.4em;
 
-    background: var(--accent-light);
-    color: hsl(var(--primary));
+    background: color-mix(in srgb, hsl(var(--primary)) 18%, hsl(var(--card)));
+    color: hsl(var(--foreground));
 
     border-radius: 0.25rem;
   }
@@ -1332,19 +1353,19 @@
 
 
 .animate-fade-in {
-  animation: fadeIn 0.4s ease-out forwards;
+  animation: fadeIn 0.4s ease-out both;
 }
 
 .animate-slide-up {
-  animation: slideUp 0.5s ease-out forwards;
+  animation: slideUp 0.5s ease-out both;
 }
 
 .animate-slide-down {
-  animation: slideDown 0.5s ease-out forwards;
+  animation: slideDown 0.5s ease-out both;
 }
 
 .animate-scale-in {
-  animation: scaleIn 0.4s ease-out forwards;
+  animation: scaleIn 0.4s ease-out both;
 }
 
 .animate-float {
@@ -1352,7 +1373,7 @@
 }
 
 .page-transition {
-  animation: fadeIn 0.4s ease-out forwards;
+  animation: fadeIn 0.5s ease-out both;
 }
 
 .stagger-children > * {
@@ -1564,3 +1585,156 @@ html[data-input="pointer"] :focus:not(:focus-visible) {
   font-weight: 600;
 }
 
+
+/* =====================================================
+   HOMEPAGE HELPERS
+   ===================================================== */
+
+.bg-grid {
+  background-image:
+    linear-gradient(to right, hsl(var(--foreground) / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, hsl(var(--foreground) / 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, black 25%, transparent 80%);
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, black 25%, transparent 80%);
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  animation: marquee 36s linear infinite;
+  will-change: transform;
+}
+
+.marquee-group:hover .animate-marquee {
+  animation-play-state: paused;
+}
+
+@keyframes terminalLineIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.terminal-line {
+  opacity: 0;
+  animation: terminalLineIn 0.34s ease-out forwards;
+}
+
+@keyframes bootScan {
+  0% {
+    transform: translateY(-120%);
+  }
+  100% {
+    transform: translateY(240%);
+  }
+}
+
+.boot-scan {
+  animation: bootScan 2.4s linear infinite;
+}
+
+.boot-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.35) 0 5px,
+    transparent 5px 10px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .terminal-line,
+  .boot-scan {
+    animation: none;
+  }
+
+  .terminal-line {
+    opacity: 1;
+  }
+}
+
+/* =====================================================
+   CSS-ONLY ROLE ROTATOR (homepage hero)
+   Transform + opacity only — no per-character JS reflow.
+   ===================================================== */
+
+@keyframes roleCycle {
+  0%,
+  28% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  34%,
+  100% {
+    opacity: 0;
+    transform: translateY(-0.6em);
+  }
+}
+
+.role-item {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: roleCycle 9s linear infinite;
+  will-change: opacity, transform;
+}
+
+.role-item-active {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-item {
+    animation: none;
+    opacity: 0;
+  }
+
+  .role-item-active {
+    opacity: 1;
+  }
+}
+
+html[data-motion="reduced"] .role-item {
+  animation: none;
+  opacity: 0;
+}
+
+html[data-motion="reduced"] .role-item-active {
+  opacity: 1;
+}
+
+/* Skip rendering/layout for offscreen sections until they approach the viewport */
+.content-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
+}
+
+/* =====================================================
+   DEFER CONTINUOUS ANIMATIONS UNTIL INTERACTIVE
+   Static prerendered HTML paints without running looping
+   animations; once the app hydrates, data-motion="full"
+   turns them on (reduced motion keeps them off).
+   ===================================================== */
+
+html:not([data-motion="full"]) .animate-marquee,
+html:not([data-motion="full"]) .animate-ping,
+html:not([data-motion="full"]) .animate-pulse,
+html:not([data-motion="full"]) .animate-spin,
+html:not([data-motion="full"]) .animate-float,
+html:not([data-motion="full"]) .terminal-cursor,
+html:not([data-motion="full"]) .role-item {
+  animation: none !important;
+}
