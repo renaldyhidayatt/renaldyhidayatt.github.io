@@ -5,24 +5,7 @@ import React, {
   useState,
 } from 'react';
 
-export type Theme =
-  | 'retro-brutalism-dark'
-  | 'retro-brutalism-light'
-  | 'light'
-  | 'dark'
-  | 'gruvbox-light'
-  | 'gruvbox-dark'
-  | 'everforest-light'
-  | 'everforest-dark'
-  | 'tokyo-night'
-  | 'tokyo-storm'
-  | 'tokyo-moon'
-  | 'molokai-light'
-  | 'molokai-dark'
-  | 'catppuccin-latte'
-  | 'catppuccin-frappe'
-  | 'catppuccin-macchiato'
-  | 'catppuccin-mocha';
+export type Theme = 'light' | 'dark';
 
 interface ThemeContextType {
   theme: Theme;
@@ -45,38 +28,20 @@ interface ThemeProviderProps {
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window === 'undefined') return 'retro-brutalism-dark';
+    if (typeof window === 'undefined') return 'dark';
     let saved: string | null = null;
     try {
       saved = localStorage.getItem('theme');
     } catch {
       saved = null;
     }
-    const validThemes: Theme[] = [
-      'light', 'dark',
-      'retro-brutalism-dark', 'retro-brutalism-light',
-      'gruvbox-light', 'gruvbox-dark',
-      'everforest-light', 'everforest-dark',
-      'tokyo-night', 'tokyo-storm', 'tokyo-moon',
-      'molokai-light', 'molokai-dark',
-      'catppuccin-latte', 'catppuccin-frappe',
-      'catppuccin-macchiato', 'catppuccin-mocha',
-    ];
+    const validThemes: Theme[] = ['light', 'dark'];
     if (saved && validThemes.includes(saved as Theme)) return saved as Theme;
-    return 'retro-brutalism-dark';
+    return 'dark';
   });
 
   useEffect(() => {
-    document.documentElement.classList.remove(
-      'light', 'dark',
-      'retro-brutalism-dark', 'retro-brutalism-light',
-      'gruvbox-light', 'gruvbox-dark',
-      'everforest-light', 'everforest-dark',
-      'tokyo-night', 'tokyo-storm', 'tokyo-moon',
-      'molokai-light', 'molokai-dark',
-      'catppuccin-latte', 'catppuccin-frappe',
-      'catppuccin-macchiato', 'catppuccin-mocha'
-    );
+    document.documentElement.classList.remove('light', 'dark');
 
     document.documentElement.classList.add(theme);
     localStorage.setItem('theme', theme);
@@ -88,7 +53,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     favicon.rel = 'icon';
     favicon.type = 'image/x-icon';
 
-    const isDarkTheme = theme.includes('dark');
+    const isDarkTheme = theme === 'dark';
     favicon.href = isDarkTheme ? '/favicon_dark.ico' : '/favicon_light.ico';
 
     document.head.appendChild(favicon);

@@ -5,21 +5,6 @@ import { useState, useRef, useEffect } from 'react';
 const themes = [
     { value: 'light', label: 'Light', color: '#ffffff', border: '#e5e5e5' },
     { value: 'dark', label: 'Dark', color: '#1a1b26', border: '#414868' },
-    { value: 'retro-brutalism-dark', label: 'Retro Brutalism Dark', color: '#1c1b18', border: '#eee7d8' },
-    { value: 'retro-brutalism-light', label: 'Retro Brutalism Light', color: '#f1e8d3', border: '#29261f' },
-    { value: 'gruvbox-light', label: 'Gruvbox Light', color: '#fbf1c7', border: '#d5c4a1' },
-    { value: 'gruvbox-dark', label: 'Gruvbox Dark', color: '#282828', border: '#504945' },
-    { value: 'everforest-light', label: 'Everforest Light', color: '#fdf6e3', border: '#e7e5d4' },
-    { value: 'everforest-dark', label: 'Everforest Dark', color: '#2d353b', border: '#485156' },
-    { value: 'tokyo-night', label: 'Tokyo Night', color: '#1a1b26', border: '#292e42' },
-    { value: 'tokyo-storm', label: 'Tokyo Storm', color: '#24283b', border: '#3d4462' },
-    { value: 'tokyo-moon', label: 'Tokyo Moon', color: '#222436', border: '#323752' },
-    { value: 'molokai-light', label: 'Molokai Light', color: '#fefaf9', border: '#e4deda' },
-    { value: 'molokai-dark', label: 'Molokai Dark', color: '#1b1d1e', border: '#393939' },
-    { value: 'catppuccin-latte', label: 'Catppuccin Latte', color: '#eff1f5', border: '#ccd0da' },
-    { value: 'catppuccin-frappe', label: 'Catppuccin Frappé', color: '#232634', border: '#3e4255' },
-    { value: 'catppuccin-macchiato', label: 'Catppuccin Macchiato', color: '#1e2030', border: '#494d64' },
-    { value: 'catppuccin-mocha', label: 'Catppuccin Mocha', color: '#181825', border: '#313244' },
 ] as const;
 
 const ThemeToggle = () => {
