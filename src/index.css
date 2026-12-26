@@ -1,3 +1,55 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* MDX content is rendered via {@html} and styled with plain CSS, not Tailwind utilities */
+@source not "./content";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-ink: var(--ink);
+  --color-shadow: var(--shadow);
+  --color-badge: var(--badge-fill);
+  --color-badge-ink: var(--badge-ink);
+  --color-surface: var(--surface);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-dark: var(--surface-dark);
+  --color-accent-light: var(--accent-light);
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary-hover: var(--secondary-hover);
+
+  --shadow-retro: 5px 5px 0 0 var(--shadow);
+  --shadow-retro-sm: 3px 3px 0 0 var(--shadow);
+  --shadow-retro-lg: 8px 8px 0 0 var(--shadow);
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
 /* Self-hosted variable fonts — no third-party render-blocking requests */
 @font-face {
   font-family: "Inter";
@@ -14,10 +66,6 @@
   font-display: swap;
   src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
 }
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
 
 /* =====================================================
    CLEAN MINIMAL LIGHT THEME (default)
@@ -93,6 +141,15 @@
     font-family: var(--font-sans);
 
     overflow-x: hidden;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  :disabled {
+    cursor: default;
   }
 
   a {
@@ -1266,4 +1323,502 @@ html:not([data-motion="full"]) .animate-float,
 html:not([data-motion="full"]) .terminal-cursor,
 html:not([data-motion="full"]) .role-item {
   animation: none !important;
+}
+
+/* =====================================================
+   MDX CONTENT (compiled from src/content MDX files)
+   Mirrors the sharedComponents styles from the React app.
+   ===================================================== */
+
+.mdx-content {
+  font-family: var(--font-mono);
+  overflow-wrap: break-word;
+}
+
+.mdx-content > :first-child {
+  margin-top: 0;
+}
+
+/* ── Headings ── */
+.mdx-content h1 {
+  font-family: var(--font-mono);
+  font-size: clamp(1.6rem, 4vw, 2.25rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  color: hsl(var(--foreground));
+  margin: 3.5rem 0 1.25rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 3px solid hsl(var(--border));
+  line-height: 1.1;
+}
+
+.mdx-content h2 {
+  font-family: var(--font-mono);
+  font-size: clamp(1.2rem, 3vw, 1.7rem);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: hsl(var(--foreground));
+  margin: 3rem 0 1rem;
+  padding-top: 0.75rem;
+  padding-left: 1rem;
+  border-top: 2px solid hsl(var(--border));
+  line-height: 1.15;
+  position: relative;
+}
+
+.mdx-content h2::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 60%;
+  background: hsl(var(--primary));
+  display: block;
+  margin-top: 0.35rem;
+}
+
+.mdx-content h3 {
+  font-family: var(--font-mono);
+  font-size: clamp(1rem, 2.5vw, 1.3rem);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--foreground));
+  margin: 2.25rem 0 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  line-height: 1.2;
+}
+
+.mdx-content h3::before {
+  content: "";
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  background: hsl(var(--accent));
+  border: 2px solid hsl(var(--border));
+  flex-shrink: 0;
+}
+
+.mdx-content h4 {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: hsl(var(--muted-foreground));
+  margin: 1.75rem 0 0.5rem;
+  border-left: 3px solid hsl(var(--accent));
+  padding-left: 0.6rem;
+}
+
+.mdx-content h5,
+.mdx-content h6 {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: hsl(var(--muted-foreground));
+  margin: 1.5rem 0 0.5rem;
+}
+
+/* ── Body text ── */
+.mdx-content p {
+  font-family: var(--font-mono);
+  font-size: 0.975rem;
+  line-height: 1.9;
+  color: hsl(var(--foreground) / 0.88);
+  margin-bottom: 1.5rem;
+  letter-spacing: 0.01em;
+}
+
+.mdx-content p:has(> img:only-child) {
+  margin-bottom: 2.5rem;
+}
+
+/* ── Lists ── */
+.mdx-content ul,
+.mdx-content ol {
+  list-style: none;
+  margin: 0 0 1.75rem 0;
+  padding: 0;
+  font-family: var(--font-mono);
+}
+
+.mdx-content li {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  line-height: 1.85;
+  color: hsl(var(--foreground) / 0.85);
+  padding-left: 1.6rem;
+  margin-bottom: 0.45rem;
+  position: relative;
+}
+
+.mdx-content li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 8px;
+  height: 8px;
+  background: hsl(var(--primary));
+  border: 1.5px solid hsl(var(--border));
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.mdx-content li > ul,
+.mdx-content li > ol {
+  margin: 0.45rem 0 0 0;
+}
+
+.mdx-content li > p {
+  margin-bottom: 0.75rem;
+}
+
+/* GFM task lists */
+.mdx-content li:has(> input[type="checkbox"]) {
+  padding-left: 1.6rem;
+}
+
+.mdx-content li:has(> input[type="checkbox"])::before {
+  display: none;
+}
+
+.mdx-content input[type="checkbox"] {
+  margin-right: 0.4rem;
+  accent-color: hsl(var(--primary));
+}
+
+/* ── Blockquote ── */
+.mdx-content blockquote {
+  position: relative;
+  margin: 2.25rem 0;
+  padding: 1.5rem 1.5rem 1.25rem 1.5rem;
+  background: hsl(var(--accent) / 0.18);
+  border: 2px solid hsl(var(--border));
+  border-left: 6px solid hsl(var(--primary));
+  box-shadow: 4px 4px 0 hsl(var(--border));
+}
+
+.mdx-content blockquote::before {
+  content: "QUOTE";
+  position: absolute;
+  top: -12px;
+  left: 14px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border: 2px solid hsl(var(--border));
+  padding: 0 8px;
+  font-family: var(--font-mono);
+}
+
+.mdx-content blockquote p {
+  font-family: var(--font-mono);
+  font-size: 0.975rem;
+  line-height: 1.8;
+  color: hsl(var(--foreground) / 0.82);
+  font-style: italic;
+  letter-spacing: 0.015em;
+  margin-bottom: 1rem;
+}
+
+.mdx-content blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* ── Links ── */
+.mdx-content a {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-color: hsl(var(--primary) / 0.5);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mdx-content a.mdx-external::after {
+  content: "↗";
+  font-size: 0.72em;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.mdx-content a.subheading-anchor {
+  display: inline;
+  color: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+/* ── Inline formatting ── */
+.mdx-content strong {
+  font-weight: 900;
+  color: hsl(var(--foreground));
+  font-family: var(--font-mono);
+  background: hsl(var(--accent) / 0.35);
+  padding: 0 3px;
+}
+
+.mdx-content em {
+  font-style: italic;
+  color: hsl(var(--foreground) / 0.8);
+  font-family: var(--font-mono);
+}
+
+/* ── Dividers ── */
+.mdx-content hr {
+  margin: 3rem 0;
+  border: 0;
+  height: 2px;
+  background: hsl(var(--border));
+  position: relative;
+  overflow: visible;
+}
+
+.mdx-content hr::after {
+  content: "///";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  color: hsl(var(--muted-foreground));
+  padding: 2px 8px;
+  border: 2px solid hsl(var(--border));
+  background: hsl(var(--muted));
+  white-space: nowrap;
+}
+
+/* ── Inline code ── */
+.mdx-content :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 700;
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+  padding: 0.1em 0.45em;
+  border: 1.5px solid hsl(var(--border));
+  letter-spacing: 0.02em;
+}
+
+.mdx-content pre code {
+  font-family: inherit;
+  font-size: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+
+/* ── Code blocks (enhanced by MDXContent.svelte) ── */
+.mdx-codeblock {
+  position: relative;
+  margin: 2rem 0;
+  border: 2px solid hsl(var(--border));
+  box-shadow: 4px 4px 0 hsl(var(--border));
+  overflow: hidden;
+  background: var(--terminal-background, #1f261c);
+}
+
+.mdx-codeblock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.85rem;
+  background: hsl(var(--foreground));
+  border-bottom: 2px solid hsl(var(--border));
+}
+
+.mdx-codeblock-lang {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mdx-codeblock-lang-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: hsl(var(--background));
+}
+
+.mdx-codeblock-copy {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: hsl(var(--background));
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 2px 6px;
+  outline: none;
+}
+
+.mdx-codeblock-copy .check-icon,
+.mdx-codeblock-copy .copy-done {
+  display: none;
+}
+
+.mdx-codeblock-copy[data-copied="true"] .check-icon,
+.mdx-codeblock-copy[data-copied="true"] .copy-done {
+  display: inline;
+}
+
+.mdx-codeblock-copy[data-copied="true"] .copy-icon,
+.mdx-codeblock-copy[data-copied="true"] .copy-idle {
+  display: none;
+}
+
+.mdx-content pre {
+  margin: 0;
+}
+
+.mdx-content pre [data-line] {
+  display: block;
+}
+
+/* Unenhanced pretty-code figures (before JS enhancement) */
+.mdx-content figure[data-rehype-pretty-code-figure] {
+  margin: 2rem 0;
+  border: 2px solid hsl(var(--border));
+  box-shadow: 4px 4px 0 hsl(var(--border));
+  overflow: hidden;
+  background: var(--terminal-background, #1f261c);
+}
+
+.mdx-content figure[data-rehype-pretty-code-figure] pre {
+  padding: 1.1rem 1.25rem;
+  font-size: 13px;
+  line-height: 1.7;
+  font-family: var(--font-mono);
+  overflow-x: auto;
+  color: var(--terminal-text, #d9e3b8);
+  background: transparent;
+}
+
+/* ── Tables ── */
+.mdx-content table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  margin: 2.5rem 0;
+  border: 2px solid hsl(var(--border));
+  box-shadow: 4px 4px 0 hsl(var(--border));
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+.mdx-content thead {
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+
+.mdx-content tr {
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.mdx-content th {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  font-weight: 900;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.mdx-content td {
+  padding: 0.75rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: hsl(var(--foreground));
+  border-right: 1px solid hsl(var(--border) / 0.4);
+}
+
+.mdx-content th strong,
+.mdx-content td strong {
+  color: inherit;
+}
+
+/* ── Images ── */
+.mdx-content img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.mdx-content > img,
+.mdx-content p > img {
+  margin: 2.5rem auto;
+  border: 2px solid hsl(var(--border));
+  box-shadow: 5px 5px 0 hsl(var(--border));
+}
+
+.mdx-content .mdx-figure {
+  margin: 2.5rem 0;
+}
+
+.mdx-content .mdx-figure-frame {
+  border: 2px solid hsl(var(--border));
+  box-shadow: 5px 5px 0 hsl(var(--border));
+  overflow: hidden;
+}
+
+.mdx-content .mdx-figure-frame img {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  width: 100%;
+}
+
+.mdx-content .mdx-figcaption {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: hsl(var(--muted-foreground));
+  text-align: center;
+  margin-top: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+/* ── KaTeX ── */
+.mdx-content .katex {
+  font-size: 1.05em;
+}
+
+.mdx-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
 }

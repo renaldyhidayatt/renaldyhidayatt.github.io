@@ -1,0 +1,229 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import Layout from "@/components/Layout.svelte";
+  import { getBlogPosts } from "@/utils/mdx";
+  import type { BlogPost } from "@/utils/content";
+  import {
+    Search,
+    ChevronLeft,
+    ChevronRight,
+    BookOpen,
+  } from "@lucide/svelte";
+  import CheatsheetBanner from "@/components/CheatsheetBanner.svelte";
+  import BlogPostCard from "@/components/BlogPostCard.svelte";
+
+  const POSTS_PER_PAGE = 8; // Match portfolio Items Per Page for 4-columns
+  const PAGE_GROUP_SIZE = 5;
+
+  let posts = $state<BlogPost[]>([]);
+  let isLoading = $state(true);
+  let searchTerm = $state("");
+  let selectedTags = $state<string[]>([]);
+  let page = $state(1);
+
+  onMount(async () => {
+    posts = await getBlogPosts();
+    isLoading = false;
+  });
+
+  const allTags = $derived.by(() => {
+    const counts = new Map<string, number>();
+    posts.forEach((p) =>
+      (p.tags || []).forEach((t) => counts.set(t, (counts.get(t) || 0) + 1))
+    );
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 30)
+      .map((e) => e[0]);
+  });
+
+  function toggleTag(tag: string) {
+    selectedTags = selectedTags.includes(tag)
+      ? selectedTags.filter((t) => t !== tag)
+      : [...selectedTags, tag];
+  }
+
+  const filteredPosts = $derived.by(() => {
+    const q = searchTerm.toLowerCase();
+    return posts.filter((post) => {
+      const title = post?.title?.toLowerCase() || "";
+      const excerpt = post?.excerpt?.toLowerCase() || "";
+      const tags = Array.isArray(post?.tags) ? post.tags.join(" ").toLowerCase() : "";
+      const matchesSearch =
+        !q || title.includes(q) || excerpt.includes(q) || tags.includes(q);
+      const matchesTags =
+        selectedTags.length === 0 ||
+        (post.tags || []).some((t) => selectedTags.includes(t));
+      return matchesSearch && matchesTags;
+    });
+  });
+
+  const totalPages = $derived(Math.ceil(filteredPosts.length / POSTS_PER_PAGE));
+  const paginatedPosts = $derived(
+    filteredPosts.slice((page - 1) * POSTS_PER_PAGE, page * POSTS_PER_PAGE)
+  );
+  const startPage = $derived(
+    Math.floor((page - 1) / PAGE_GROUP_SIZE) * PAGE_GROUP_SIZE + 1
+  );
+  const endPage = $derived(Math.min(startPage + PAGE_GROUP_SIZE - 1, totalPages));
+  const pageNumbers = $derived(
+    Array.from({ length: Math.max(0, endPage - startPage + 1) }, (_, i) => startPage + i)
+  );
+
+  function handlePrev() {
+    if (page > 1) page -= 1;
+  }
+  function handleNext() {
+    if (page < totalPages) page += 1;
+  }
+</script>
+
+{#if isLoading}
+  <Layout>
+    <main class="mx-auto max-w-6xl px-6 py-20">
+      <div class="flex min-h-[50vh] items-center justify-center">
+        <div class="relative">
+          <div class="h-16 w-16 rounded-full border-4 border-primary/20"></div>
+          <div
+            class="absolute inset-0 h-16 w-16 animate-spin rounded-full border-4 border-primary border-t-transparent"
+          ></div>
+        </div>
+      </div>
+    </main>
+  </Layout>
+{:else}
+  <Layout maxWidth="w-full">
+    <main class="w-full px-6 py-16 font-mono md:px-12 lg:px-16">
+      <header class="mb-14 space-y-8">
+        <div class="animate-slide-up space-y-4">
+          <div class="retro-badge inline-flex items-center gap-2">
+            <BookOpen class="h-3.5 w-3.5" />
+            Technical Notes
+          </div>
+          <h1
+            class="text-4xl font-black leading-[1.1] tracking-tight text-foreground md:text-6xl"
+          >
+            The <span class="italic text-primary">Journal</span>
+          </h1>
+          <p
+            class="max-w-2xl text-sm leading-relaxed text-muted-foreground md:text-base"
+          >
+            A collection of technical write-ups, systems studies, and engineering explorations.
+          </p>
+          <div class="pt-2">
+            <CheatsheetBanner />
+          </div>
+        </div>
+
+        <div
+          class="group relative w-full max-w-xl animate-fade-in"
+          style="animation-delay: 0.2s"
+        >
+          <Search
+            class="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-foreground"
+          />
+          <input
+            type="text"
+            placeholder="Filter by keyword, tag, or topic..."
+            bind:value={searchTerm}
+            oninput={() => (page = 1)}
+            class="w-full border-2 border-ink bg-surface py-2.5 pl-11 pr-4 font-mono text-xs text-foreground shadow-retro-sm transition-all placeholder:text-muted-foreground focus:shadow-retro focus:outline-hidden md:text-sm"
+          />
+        </div>
+
+        <div
+          class="mt-4 flex animate-fade-in flex-wrap items-center gap-2"
+          style="animation-delay: 0.3s"
+        >
+          <span
+            class="mr-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+          >
+            Filter tag:
+          </span>
+          {#each allTags as tag (tag)}
+            {const active = $derived(selectedTags.includes(tag))}
+            <button
+              type="button"
+              onclick={() => toggleTag(tag)}
+              class="border-2 border-ink px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider transition-all {active
+                ? 'bg-badge text-badge-ink shadow-retro -translate-y-0.5'
+                : 'bg-surface text-foreground shadow-retro-sm hover:bg-accent-light hover:shadow-retro hover:-translate-y-0.5'}"
+            >
+              {tag}
+            </button>
+          {/each}
+          {#if selectedTags.length > 0}
+            <button
+              type="button"
+              onclick={() => (selectedTags = [])}
+              class="border-2 border-ink bg-surface px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider text-muted-foreground hover:bg-accent-light"
+            >
+              Clear ✕
+            </button>
+          {/if}
+        </div>
+      </header>
+
+      <section class="animate-fade-in" style="animation-delay: 0.4s">
+        {#if paginatedPosts.length === 0}
+          <div class="retro-card border-2 border-ink px-8 py-16 text-left shadow-retro">
+            <h3 class="mb-2 text-xl font-black text-foreground">No notes found</h3>
+            <p class="text-sm text-muted-foreground">
+              Try different search keywords or check back later.
+            </p>
+          </div>
+        {:else}
+          <div
+            class="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          >
+            {#each paginatedPosts as post, index (post.slug)}
+              <BlogPostCard {post} {index} />
+            {/each}
+          </div>
+        {/if}
+
+        {#if totalPages > 1}
+          <footer
+            class="mt-16 flex animate-fade-in items-center justify-center gap-2 font-mono"
+            style="animation-delay: 0.4s"
+          >
+            <button
+              type="button"
+              onclick={handlePrev}
+              disabled={page === 1}
+              aria-label="Previous page"
+              class="border-2 border-ink bg-surface p-3 text-foreground shadow-retro-sm transition-all hover:-translate-y-0.5 hover:bg-accent-light hover:shadow-retro active:translate-y-0 disabled:pointer-events-none disabled:opacity-30 disabled:shadow-none"
+            >
+              <ChevronLeft class="h-5 w-5" />
+            </button>
+
+            <div class="flex items-center gap-2">
+              {#each pageNumbers as num (num)}
+                <button
+                  type="button"
+                  onclick={() => (page = num)}
+                  class="flex h-11 w-11 items-center justify-center border-2 border-ink font-mono text-sm font-black transition-all {page ===
+                  num
+                    ? 'bg-badge text-badge-ink shadow-retro -translate-y-0.5'
+                    : 'bg-surface text-foreground shadow-retro-sm hover:bg-accent-light hover:shadow-retro hover:-translate-y-0.5 active:translate-y-0'}"
+                >
+                  {num}
+                </button>
+              {/each}
+            </div>
+
+            <button
+              type="button"
+              onclick={handleNext}
+              disabled={page === totalPages}
+              aria-label="Next page"
+              class="border-2 border-ink bg-surface p-3 text-foreground shadow-retro-sm transition-all hover:-translate-y-0.5 hover:bg-accent-light hover:shadow-retro active:translate-y-0 disabled:pointer-events-none disabled:opacity-30 disabled:shadow-none"
+            >
+              <ChevronRight class="h-5 w-5" />
+            </button>
+          </footer>
+        {/if}
+      </section>
+    </main>
+  </Layout>
+{/if}

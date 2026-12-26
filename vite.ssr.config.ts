@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react-swc";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import contentSplit from "./content-plugin";
 
@@ -9,15 +10,17 @@ import contentSplit from "./content-plugin";
  */
 export default defineConfig({
   publicDir: false,
-  plugins: [contentSplit(), react()],
+  plugins: [contentSplit(), tailwindcss(), svelte()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
-      "#velite": path.resolve(__dirname, ".velite"),
     },
   },
+  ssr: {
+    noExternal: ["@lucide/svelte"],
+  },
   build: {
-    ssr: "src/entry-server.tsx",
+    ssr: "src/entry-server.ts",
     outDir: ".prerender",
     emptyOutDir: true,
     target: "node18",

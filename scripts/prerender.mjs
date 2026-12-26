@@ -6,7 +6,6 @@ const root = process.cwd();
 const distDir = path.resolve(root, process.argv[2] ?? "dist");
 const ssrDir = path.resolve(root, process.argv[3] ?? ".prerender");
 
-// Render with production React builds (quiet, no dev-only useLayoutEffect warnings).
 process.env.NODE_ENV = "production";
 
 const serverEntry = path.join(ssrDir, "entry-server.js");

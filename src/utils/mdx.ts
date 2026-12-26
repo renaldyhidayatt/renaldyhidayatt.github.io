@@ -51,7 +51,7 @@ export async function getBlogPost(slug: string): Promise<BlogPost | null> {
     return {
       ...mapBlogPost(meta),
       toc: full.toc ?? [],
-      content: full.body ?? "",
+      content: full.html ?? "",
     };
   } catch (error) {
     console.error(`Failed to load blog post: ${slug}`, error);
@@ -81,7 +81,7 @@ export async function getPortfolioProject(slug: string): Promise<PortfolioProjec
     return {
       ...mapPortfolioProject(meta),
       toc: full.toc ?? [],
-      content: full.body ?? "",
+      content: full.html ?? "",
     };
   } catch (error) {
     console.error(`Failed to load portfolio project: ${slug}`, error);
@@ -111,7 +111,7 @@ export async function getCheatsheet(slug: string): Promise<Cheatsheet | null> {
     return {
       ...mapCheatsheet(meta),
       toc: full.toc ?? [],
-      content: full.body ?? "",
+      content: full.html ?? "",
     };
   } catch (error) {
     console.error(`Failed to load cheatsheet: ${slug}`, error);

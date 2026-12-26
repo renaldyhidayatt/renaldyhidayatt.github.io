@@ -25,7 +25,7 @@ interface RawBlogPost {
   tags?: string[];
   image?: string;
   toc?: TocEntry[];
-  body?: string;
+  html?: string;
 }
 
 interface RawPortfolioProject {
@@ -41,7 +41,7 @@ interface RawPortfolioProject {
   status?: string;
   tags?: string[];
   toc?: TocEntry[];
-  body?: string;
+  html?: string;
 }
 
 interface RawCheatsheet {
@@ -57,7 +57,7 @@ interface RawCheatsheet {
   order?: number;
   tags?: string[];
   toc?: TocEntry[];
-  body?: string;
+  html?: string;
 }
 
 export interface BlogPost {

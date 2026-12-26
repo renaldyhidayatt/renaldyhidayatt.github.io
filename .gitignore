@@ -36,5 +36,6 @@ cover_letter_id_java.typst
 cover_letter_java.typst
 renaldyhidayatt.pdf
 
-# generated during build (prerender SSR bundle)
+# generated during build (content pipeline + prerender SSR bundle)
+.content
 .prerender

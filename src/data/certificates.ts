@@ -1,4 +1,4 @@
-import { ShieldCheck, ShieldAlert, Swords, Award, Brain, Network, Code, FileSearch, Shield } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Swords, Award, Brain, Network, Code, FileSearch, Shield } from "@lucide/svelte";
 
 export type Certificate = {
     slug: string;

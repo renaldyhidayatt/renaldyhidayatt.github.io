@@ -1,38 +1,38 @@
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react-swc";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
-import velite from '@velite/plugin-vite';
-import type { VitePWAOptions } from 'vite-plugin-pwa'
+import type { VitePWAOptions } from "vite-plugin-pwa";
 import { VitePWA } from "vite-plugin-pwa";
 import contentSplit from "./content-plugin";
 
 const pwaOptions: Partial<VitePWAOptions> = {
   registerType: "autoUpdate",
-  // Service worker is registered from index.html after load/idle instead of
+  // Service worker is registered from main.ts after load/idle instead of
   // a render-blocking script injected into <head>.
   injectRegister: null,
-  base: '/',
-  includeAssets: ['favicon.svg', 'favicon_light.ico', 'favicon_dark.ico'],
+  base: "/",
+  includeAssets: ["favicon.svg", "favicon_light.ico", "favicon_dark.ico"],
   manifest: {
-    name: 'Renaldy Portofolio',
-    short_name: 'Renaldy Portofolio',
-    theme_color: '#ffffff',
+    name: "Renaldy Portofolio",
+    short_name: "Renaldy Portofolio",
+    theme_color: "#ffffff",
     icons: [
       {
-        src: 'pwa-192x192.png',
-        sizes: '192x192',
-        type: 'image/png',
+        src: "pwa-192x192.png",
+        sizes: "192x192",
+        type: "image/png",
       },
       {
-        src: '/pwa-512x512.png',
-        sizes: '512x512',
-        type: 'image/png',
+        src: "/pwa-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
       },
       {
-        src: 'pwa-512x512.png',
-        sizes: '512x512',
-        type: 'image/png',
-        purpose: 'any maskable',
+        src: "pwa-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "any maskable",
       },
     ],
   },
@@ -55,27 +55,19 @@ const pwaOptions: Partial<VitePWAOptions> = {
     // (SPA fallback), kalau tidak view langsung ke home dan download kosong.
     navigateFallbackDenylist: [/^\/sertifikat\//],
   },
-}
+};
 
-
-
-// https://vitejs.dev/config/
-export default defineConfig(({ }) => ({
+// https://vite.dev/config/
+export default defineConfig(() => ({
   base: "/",
   server: {
     host: "::",
     port: 8080,
   },
-  plugins: [
-    velite(),
-    contentSplit(),
-    react(),
-    VitePWA(pwaOptions),
-  ].filter(Boolean),
+  plugins: [contentSplit(), tailwindcss(), svelte(), VitePWA(pwaOptions)].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
-      "#velite": path.resolve(__dirname, ".velite"),
     },
   },
   build: {

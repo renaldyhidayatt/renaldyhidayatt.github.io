@@ -1,4 +1,4 @@
-name: Deploy Vite React site to Pages
+name: Deploy Vite Svelte site to Pages
 
 on:
   push:
