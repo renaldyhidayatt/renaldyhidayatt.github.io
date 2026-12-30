@@ -47,7 +47,7 @@
           activeId = tab.id;
           animateLines = true;
         }}
-        class="shrink-0 border-t-2 px-3 pb-1.5 pt-1 font-mono text-[10px] font-bold tracking-wide transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--terminal-green)] md:text-[11px] {isActive
+        class="shrink-0 border-t-2 px-3 pb-1.5 pt-1 font-mono text-[11px] font-bold tracking-wide transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--terminal-green)] md:text-[11px] {isActive
           ? 'border-[var(--terminal-green)] bg-[var(--terminal-background)] text-[var(--terminal-text)]'
           : 'border-transparent text-[var(--terminal-muted)] hover:text-[var(--terminal-text)]'}"
       >

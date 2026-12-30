@@ -23,7 +23,7 @@
     : 'translate-y-8 opacity-0'}"
   style="transition-delay: {(index % 4) * 80}ms"
 >
-  <a href="#/cheatsheet/{sheet.slug}" class="relative block h-full">
+  <a href="/cheatsheet/{sheet.slug}" class="relative block h-full">
     <article
       class="retro-card relative flex h-full flex-col justify-between overflow-hidden p-5"
     >
@@ -31,14 +31,14 @@
         <div class="mb-4 flex flex-wrap items-center gap-2">
           {#if sheet.version}
             <span
-              class="border-2 border-ink bg-primary px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-primary-foreground shadow-retro-sm"
+              class="border-2 border-ink bg-primary px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-primary-foreground shadow-retro-sm"
             >
               {sheet.version}
             </span>
           {/if}
           {#if sheet.status === "verified"}
             <span
-              class="inline-flex items-center gap-1 border-2 border-ink bg-secondary px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-secondary-foreground shadow-retro-sm"
+              class="inline-flex items-center gap-1 border-2 border-ink bg-secondary px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-secondary-foreground shadow-retro-sm"
             >
               <Flame class="h-2.5 w-2.5" />
               Verified
@@ -61,7 +61,7 @@
           <div class="mb-4 flex flex-wrap gap-1.5">
             {#each sheet.tags.slice(0, 4) as tag (tag)}
               <span
-                class="border border-ink bg-badge px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-badge-ink"
+                class="border border-ink bg-badge px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-badge-ink"
               >
                 {tag}
               </span>
@@ -71,7 +71,7 @@
 
         <div class="mt-auto flex items-center justify-between border-t-2 border-ink pt-3">
           <div
-            class="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+            class="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-muted-foreground"
           >
             <Calendar class="h-3.5 w-3.5" />
             <time datetime={sheet.updated_at ?? sheet.date}>

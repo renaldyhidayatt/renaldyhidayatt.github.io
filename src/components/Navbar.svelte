@@ -33,7 +33,7 @@
     { path: "/blog", label: "Blog" },
     { path: "/cheatsheet", label: "Cheatsheet" },
     { path: "/portfolio", label: "Portfolio" },
-    { path: "/sertifikat", label: "Sertifikat" },
+    { path: "/sertifikat", label: "Certificates" },
     { path: "/about", label: "About" },
   ];
 </script>
@@ -46,7 +46,7 @@
 >
   <div class="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
     <!-- Brand / Logo -->
-    <a href="#/" class="group flex items-center gap-3" aria-label="Home">
+    <a href="/" class="group flex items-center gap-3" aria-label="Home">
       <span class="grid size-9 place-items-center border-2 border-ink bg-badge shadow-retro-sm transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:-rotate-3">
         <MinecraftIcon class="size-7" />
       </span>
@@ -67,7 +67,7 @@
       {#each navItems as item (item.path)}
         {const active = $derived(isActive(item.path))}
         <a
-          href="#{item.path}"
+          href={item.path}
           class="border-2 px-4 py-1.5 text-xs font-black uppercase tracking-wider transition-all duration-150 {active
             ? '-translate-y-0.5 border-ink bg-badge text-badge-ink shadow-retro-sm'
             : 'border-transparent text-muted-foreground hover:border-ink hover:bg-accent-light hover:text-foreground'}"

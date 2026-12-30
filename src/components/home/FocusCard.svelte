@@ -15,12 +15,12 @@
   class="h-full {revealClass(reveal.isVisible)}"
   style="transition-delay: {(index % 2) * 90}ms"
 >
-  <a href="#{area.to}" class="group block h-full">
+  <a href={area.to} class="group block h-full">
     <article
       class="relative flex h-full flex-col overflow-hidden border-2 border-ink bg-surface p-6 shadow-retro-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-retro"
     >
       <span
-        class="absolute right-0 top-0 border-b-2 border-l-2 border-ink bg-surface-secondary px-2.5 py-1 font-mono text-[10px] font-black tracking-widest text-muted-foreground"
+        class="absolute right-0 top-0 border-b-2 border-l-2 border-ink bg-surface-secondary px-2.5 py-1 font-mono text-[11px] font-black tracking-widest text-muted-foreground"
       >
         {area.number}
       </span>
@@ -48,7 +48,7 @@
       </div>
 
       <div
-        class="mt-5 flex items-center gap-1.5 border-t-2 border-ink pt-4 font-mono text-[10px] font-black uppercase tracking-[0.18em] text-primary"
+        class="mt-5 flex items-center gap-1.5 border-t-2 border-ink pt-4 font-mono text-[11px] font-black uppercase tracking-[0.18em] text-primary"
       >
         Explore
         <ArrowUpRight

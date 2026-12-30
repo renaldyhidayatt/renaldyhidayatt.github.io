@@ -9,14 +9,27 @@
   import type { PortfolioProject } from "@/utils/content";
   import { ArrowLeft, ExternalLink } from "@lucide/svelte";
 
-  let { slug }: { slug: string } = $props();
+  let {
+    slug,
+    initialProject,
+    initialAll,
+  }: {
+    slug: string;
+    initialProject?: PortfolioProject | null;
+    initialAll?: PortfolioProject[];
+  } = $props();
 
-  let project = $state<PortfolioProject | null>(null);
-  let allProjects = $state<PortfolioProject[]>([]);
-  let isLoading = $state(true);
-  let error = $state<unknown>(null);
+  // svelte-ignore state_referenced_locally
+  let project = $state<PortfolioProject | null>(initialProject ?? null);
+  // svelte-ignore state_referenced_locally
+  let allProjects = $state<PortfolioProject[]>(initialAll ?? []);
+  // svelte-ignore state_referenced_locally
+  let isLoading = $state(initialProject === undefined);
+  // svelte-ignore state_referenced_locally
+  let error = $state<unknown>(initialProject === null ? new Error("Not found") : null);
 
   onMount(async () => {
+    if (initialProject !== undefined) return;
     try {
       const [p, all] = await Promise.all([
         getPortfolioProject(slug),
@@ -68,7 +81,7 @@
             </p>
           </div>
           <a
-            href="#/portfolio"
+            href="/portfolio"
             class="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
             <ArrowLeft class="h-4 w-4" />
@@ -86,7 +99,7 @@
       <div class="mx-auto max-w-screen-xl px-6 pt-12">
         <div class="max-w-[720px]">
           <a
-            href="#/portfolio"
+            href="/portfolio"
             class="group mb-10 inline-flex items-center gap-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-primary"
           >
             <ArrowLeft class="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
@@ -120,7 +133,7 @@
             <!-- Tech Stack -->
             <div class="space-y-3 pt-2">
               <h3
-                class="inline-block px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.2em]"
+                class="inline-block px-2 py-0.5 text-[11px] font-black uppercase tracking-[0.2em]"
                 style="background: hsl(var(--foreground)); color: hsl(var(--background)); border: 2px solid hsl(var(--border))"
               >
                 Tech Stack
@@ -174,7 +187,7 @@
           <section class="space-y-8">
             <div class="flex items-center gap-3">
               <span
-                class="px-2 py-0.5 text-[10px] font-black uppercase tracking-widest"
+                class="px-2 py-0.5 text-[11px] font-black uppercase tracking-widest"
                 style="border: 2px solid hsl(var(--border)); background: hsl(var(--foreground)); color: hsl(var(--background)); font-family: var(--font-mono)"
               >
                 Explore More
@@ -185,14 +198,14 @@
             <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
               {#each latestProjects as latestProject (latestProject.slug)}
                 <a
-                  href="#/portfolio/{latestProject.slug}"
+                  href="/portfolio/{latestProject.slug}"
                   class="group block bg-card p-5 transition-all duration-150"
                   style="border: 2px solid hsl(var(--border)); box-shadow: 3px 3px 0 hsl(var(--border))"
                 >
                   <div class="space-y-3">
                     <div class="flex items-center justify-between">
                       <span
-                        class="bg-accent px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-accent-foreground"
+                        class="bg-accent px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-accent-foreground"
                         style="border: 1.5px solid hsl(var(--border)); font-family: var(--font-mono)"
                       >
                         {latestProject.status}
@@ -219,7 +232,7 @@
                     <div class="flex flex-wrap gap-1.5 pt-1">
                       {#each (latestProject.tags ?? []).slice(0, 3) as tag (tag)}
                         <span
-                          class="bg-accent px-2 py-0.5 text-[10px] font-black uppercase text-accent-foreground"
+                          class="bg-accent px-2 py-0.5 text-[11px] font-black uppercase text-accent-foreground"
                           style="border: 1.5px solid hsl(var(--border)); font-family: var(--font-mono)"
                         >
                           {tag}
@@ -235,7 +248,7 @@
 
         <div class="mb-8 mt-12">
           <a
-            href="#/portfolio"
+            href="/portfolio"
             class="inline-flex items-center gap-2 bg-foreground px-5 py-2.5 text-sm font-black uppercase tracking-wider text-background transition-all"
             style="font-family: var(--font-mono); border: 2px solid hsl(var(--border)); box-shadow: 3px 3px 0 hsl(var(--border))"
           >

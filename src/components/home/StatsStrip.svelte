@@ -32,12 +32,12 @@
       stat.value >= 10 ? String(stat.value) : String(stat.value).padStart(2, "0")
     )}
     <a
-      href="#{stat.to}"
+      href={stat.to}
       class="group relative flex flex-col bg-surface p-5 transition-colors duration-200 hover:bg-accent-light md:p-6"
     >
       <div class="flex items-start justify-between gap-2">
         <span
-          class="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground"
+          class="font-mono text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground"
         >
           {stat.label}
         </span>

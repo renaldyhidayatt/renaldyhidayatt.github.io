@@ -13,7 +13,7 @@
 </script>
 
 <div bind:this={el} class={revealClass(reveal.isVisible)} style="transition-delay: {index * 70}ms">
-  <a href="#/blog/{post.slug}" class="group block">
+  <a href="/blog/{post.slug}" class="group block">
     <article
       class="relative overflow-hidden border-2 border-ink bg-surface p-5 shadow-retro-sm transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-retro md:p-6"
     >
@@ -23,14 +23,14 @@
       ></span>
 
       <div class="flex items-center gap-2">
-        <span class="font-mono text-[10px] font-black tracking-widest text-muted-foreground">
+        <span class="font-mono text-[11px] font-black tracking-widest text-muted-foreground">
           {String(index + 1).padStart(2, "0")}
         </span>
         <span class="h-px flex-1 bg-ink/20"></span>
         <span class="flex flex-wrap justify-end gap-1.5">
           {#each (post.tags ?? []).slice(0, 2) as tag (tag)}
             <span
-              class="border border-ink bg-surface-secondary px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-foreground transition-colors duration-200 group-hover:bg-accent-light"
+              class="border border-ink bg-surface-secondary px-1.5 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-foreground transition-colors duration-200 group-hover:bg-accent-light"
             >
               {tag}
             </span>
@@ -50,7 +50,7 @@
 
       <div class="mt-4 flex items-center justify-between gap-3 border-t-2 border-ink pt-4">
         <div
-          class="flex items-center gap-3 font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground"
+          class="flex items-center gap-3 font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
         >
           <time datetime={post.date} class="flex items-center gap-1.5">
             <Calendar class="size-3.5" />
@@ -62,7 +62,7 @@
           </span>
         </div>
         <span
-          class="flex shrink-0 items-center gap-1.5 font-mono text-[10px] font-black uppercase tracking-[0.16em] text-primary"
+          class="flex shrink-0 items-center gap-1.5 font-mono text-[11px] font-black uppercase tracking-[0.16em] text-primary"
         >
           Read
           <ArrowRight

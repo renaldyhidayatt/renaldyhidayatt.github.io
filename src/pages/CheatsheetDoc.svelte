@@ -15,14 +15,27 @@
     Layers,
   } from "@lucide/svelte";
 
-  let { slug }: { slug: string } = $props();
+  let {
+    slug,
+    initialSheet,
+    initialAll,
+  }: {
+    slug: string;
+    initialSheet?: Cheatsheet | null;
+    initialAll?: Cheatsheet[];
+  } = $props();
 
-  let sheet = $state<Cheatsheet | null>(null);
-  let allSheets = $state<Cheatsheet[]>([]);
-  let isLoading = $state(true);
-  let error = $state<unknown>(null);
+  // svelte-ignore state_referenced_locally
+  let sheet = $state<Cheatsheet | null>(initialSheet ?? null);
+  // svelte-ignore state_referenced_locally
+  let allSheets = $state<Cheatsheet[]>(initialAll ?? []);
+  // svelte-ignore state_referenced_locally
+  let isLoading = $state(initialSheet === undefined);
+  // svelte-ignore state_referenced_locally
+  let error = $state<unknown>(initialSheet === null ? new Error("Not found") : null);
 
   onMount(async () => {
+    if (initialSheet !== undefined) return;
     try {
       const [s, all] = await Promise.all([getCheatsheet(slug), getCheatsheets()]);
       if (!s) {
@@ -80,7 +93,7 @@
             </p>
           </div>
           <a
-            href="#/cheatsheet"
+            href="/cheatsheet"
             class="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
             <ArrowLeft class="h-4 w-4" />
@@ -98,7 +111,7 @@
       <div class="mx-auto max-w-screen-xl px-6 pt-12">
         <div class="max-w-[720px]">
           <a
-            href="#/cheatsheet"
+            href="/cheatsheet"
             class="group mb-10 inline-flex items-center gap-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-primary"
           >
             <ArrowLeft class="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
@@ -139,14 +152,14 @@
             {#if Array.isArray(sheet.tags) && sheet.tags.length > 0}
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 <span
-                  class="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+                  class="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-muted-foreground"
                 >
                   <Tag class="h-3 w-3" />
                   Tags:
                 </span>
                 {#each sheet.tags as tag (tag)}
                   <span
-                    class="border-2 border-border bg-accent px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-accent-foreground"
+                    class="border-2 border-border bg-accent px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-accent-foreground"
                   >
                     {tag}
                   </span>
@@ -197,7 +210,7 @@
           <section class="space-y-8">
             <div class="flex items-center gap-3">
               <span
-                class="px-2 py-0.5 text-[10px] font-black uppercase tracking-widest"
+                class="px-2 py-0.5 text-[11px] font-black uppercase tracking-widest"
                 style="border: 2px solid hsl(var(--border)); background: hsl(var(--foreground)); color: hsl(var(--background))"
               >
                 <span class="inline-flex items-center gap-1.5">
@@ -211,14 +224,14 @@
             <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
               {#each siblings as s (s.slug)}
                 <a
-                  href="#/cheatsheet/{s.slug}"
+                  href="/cheatsheet/{s.slug}"
                   class="group block bg-card p-5 transition-all duration-150 hover:-translate-y-0.5"
                   style="border: 2px solid hsl(var(--border)); box-shadow: 3px 3px 0 hsl(var(--border))"
                 >
                   <div class="space-y-3">
                     {#if s.version}
                       <span
-                        class="inline-block bg-primary px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-primary-foreground"
+                        class="inline-block bg-primary px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-primary-foreground"
                       >
                         {s.version}
                       </span>
@@ -245,7 +258,7 @@
 
       <div class="mx-auto mb-8 mt-12 max-w-[960px] px-6">
         <a
-          href="#/cheatsheet"
+          href="/cheatsheet"
           class="inline-flex items-center gap-2 bg-foreground px-5 py-2.5 text-sm font-black uppercase tracking-wider text-background transition-all"
           style="font-family: var(--font-mono); border: 2px solid hsl(var(--border)); box-shadow: 3px 3px 0 hsl(var(--border))"
         >

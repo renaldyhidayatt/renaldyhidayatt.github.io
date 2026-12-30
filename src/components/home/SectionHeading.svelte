@@ -40,7 +40,7 @@
 
   {#if action}
     <a
-      href="#{action.to}"
+      href={action.to}
       class="group inline-flex shrink-0 items-center gap-2 self-start font-mono text-[11px] font-black uppercase tracking-[0.16em] text-foreground md:self-auto"
     >
       <span

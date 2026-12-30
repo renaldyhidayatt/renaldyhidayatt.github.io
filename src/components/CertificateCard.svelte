@@ -28,7 +28,7 @@
         <Icon class="size-6" />
       </span>
       <span
-        class="border-2 border-ink bg-surface px-2 py-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground"
+        class="border-2 border-ink bg-surface px-2 py-1 text-[11px] font-black uppercase tracking-widest text-muted-foreground"
       >
         {cert.year}
       </span>
@@ -44,7 +44,7 @@
 
       <div class="mt-4 flex items-center gap-2 border-t-2 border-ink pt-4">
         <a
-          href="#/sertifikat/{cert.slug}"
+          href="/sertifikat/{cert.slug}"
           class="retro-btn retro-btn-secondary inline-flex flex-1 items-center justify-center gap-2 text-xs"
         >
           <Eye class="size-4" />

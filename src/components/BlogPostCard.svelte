@@ -24,7 +24,7 @@
     : 'translate-y-8 opacity-0'}"
   style="transition-delay: {(index % 4) * 80}ms"
 >
-  <a href="#/blog/{post.slug}" class="relative block h-full">
+  <a href="/blog/{post.slug}" class="relative block h-full">
     <article
       class="retro-card relative flex h-full flex-col justify-between overflow-hidden p-6"
     >
@@ -32,13 +32,13 @@
         <div class="mb-5 flex flex-wrap items-center gap-2">
           {#each Array.isArray(post.tags) ? post.tags.slice(0, 3) : [] as tag (tag)}
             <span
-              class="border border-ink bg-badge px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-badge-ink shadow-retro-sm"
+              class="border border-ink bg-badge px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-badge-ink shadow-retro-sm"
             >
               {tag}
             </span>
           {/each}
           <div
-            class="ml-auto flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider text-muted-foreground"
+            class="ml-auto flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-muted-foreground"
           >
             <Clock class="h-3.5 w-3.5" />
             {post.readTime || "5 min"} read
@@ -58,7 +58,7 @@
 
         <div class="mt-auto flex items-center justify-between border-t-2 border-ink pt-3">
           <div
-            class="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+            class="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-muted-foreground"
           >
             <Calendar class="h-3.5 w-3.5" />
             {#if post.updated_at && post.updated_at !== post.created_at}

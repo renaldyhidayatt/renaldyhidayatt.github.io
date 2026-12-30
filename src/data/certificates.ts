@@ -126,7 +126,6 @@ export const CERTIFICATES: Certificate[] = [
 export const getCertificate = (slug?: string) =>
     CERTIFICATES.find((cert) => cert.slug === slug);
 
-/** Absolute URL of the static PDF, built from the origin so the browser
- *  fetches the real file instead of handing the path to the router. */
-export const certificateUrl = (cert: Certificate) =>
-    new URL("sertifikat/" + cert.file, window.location.origin + "/").href;
+/** Site-relative URL of the static PDF so the browser fetches the real file
+ *  instead of handing the path to the router. */
+export const certificateUrl = (cert: Certificate) => `/sertifikat/${cert.file}`;

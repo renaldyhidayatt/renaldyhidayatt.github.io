@@ -90,7 +90,7 @@
       <!-- Left: intro -->
       <div class="text-center lg:text-left">
         <p
-          class="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-muted-foreground"
+          class="font-mono text-[11px] font-bold uppercase tracking-[0.32em] text-muted-foreground"
         >
           <span class="text-primary">~/renaldy</span> $ whoami
         </p>
@@ -108,7 +108,7 @@
 
         <!-- Status badge -->
         <div
-          class="mt-6 inline-flex flex-wrap items-center justify-center gap-2 border-2 border-ink bg-surface px-3 py-1.5 font-mono text-[10px] font-black uppercase tracking-[0.16em] text-foreground shadow-retro-sm"
+          class="mt-6 inline-flex flex-wrap items-center justify-center gap-2 border-2 border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-black uppercase tracking-[0.16em] text-foreground shadow-retro-sm"
         >
           <span class="relative flex size-2">
             <span
@@ -155,13 +155,13 @@
         <div
           class="mt-8 flex flex-wrap items-center justify-center gap-3 sm:gap-4 lg:justify-start"
         >
-          <a href="#/portfolio" class="retro-btn group px-5! py-3!">
+          <a href="/portfolio" class="retro-btn group px-5! py-3!">
             Explore my work
             <ArrowRight
               class="size-4 transition-transform duration-200 group-hover:translate-x-1"
             />
           </a>
-          <a href="#/blog" class="retro-btn retro-btn-secondary group px-5! py-3!">
+          <a href="/blog" class="retro-btn retro-btn-secondary group px-5! py-3!">
             Read the blog
             <ArrowUpRight
               class="size-4 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
@@ -171,7 +171,7 @@
 
         <!-- Stack line -->
         <div
-          class="mt-8 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground lg:justify-start"
+          class="mt-8 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground lg:justify-start"
         >
           <span class="text-foreground">Stack</span>
           <span class="text-primary">//</span>
@@ -283,7 +283,7 @@
               <p>read · build · break · document · repeat</p>
             </div>
 
-            <a href="#/blog" class="retro-btn group mt-8 hidden px-5! py-3! lg:inline-flex">
+            <a href="/blog" class="retro-btn group mt-8 hidden px-5! py-3! lg:inline-flex">
               All articles
               <ArrowRight
                 class="size-4 transition-transform duration-200 group-hover:translate-x-1"
@@ -307,7 +307,7 @@
             {/if}
 
             <div class="mt-8 text-center lg:hidden">
-              <a href="#/blog" class="retro-btn retro-btn-secondary group px-5! py-3!">
+              <a href="/blog" class="retro-btn retro-btn-secondary group px-5! py-3!">
                 All articles
                 <ArrowRight
                   class="size-4 transition-transform duration-200 group-hover:translate-x-1"

@@ -203,7 +203,7 @@
               <div class="retro-card flex flex-col justify-between p-6">
                 <div class="space-y-2">
                   <div
-                    class="inline-block border border-ink bg-badge px-2 py-0.5 font-mono text-[10px] font-black uppercase text-badge-ink"
+                    class="inline-block border border-ink bg-badge px-2 py-0.5 font-mono text-[11px] font-black uppercase text-badge-ink"
                   >
                     {pillar.area}
                   </div>
@@ -262,7 +262,7 @@
                   {/each}
                 </div>
                 <a
-                  href="#{pillar.link}"
+                  href={pillar.link}
                   class="mt-2 inline-flex items-center gap-1.5 font-mono text-xs font-black text-foreground transition-colors hover:text-primary"
                 >
                   <span>View Project Details</span>
@@ -281,17 +281,17 @@
         <div class="grid gap-5 sm:grid-cols-2">
           {#each SELECTED_PROJECTS as project (project.title)}
             <a
-              href="#{project.link}"
+              href={project.link}
               class="retro-panel group block p-6 transition-all duration-200 hover:-translate-y-1"
             >
               <div class="flex items-center justify-between gap-2">
                 <span
-                  class="border border-ink bg-badge px-2 py-0.5 font-mono text-[10px] font-black uppercase text-badge-ink"
+                  class="border border-ink bg-badge px-2 py-0.5 font-mono text-[11px] font-black uppercase text-badge-ink"
                 >
                   {project.tag}
                 </span>
                 <span
-                  class="border border-ink bg-accent-light px-2 py-0.5 font-mono text-[10px] font-black text-foreground"
+                  class="border border-ink bg-accent-light px-2 py-0.5 font-mono text-[11px] font-black text-foreground"
                 >
                   {project.stat}
                 </span>
@@ -311,12 +311,12 @@
           {/each}
         </div>
         <div class="mt-6 flex flex-wrap items-center justify-center gap-4">
-          <a href="#/portfolio" class="retro-btn inline-flex items-center gap-2">
+          <a href="/portfolio" class="retro-btn inline-flex items-center gap-2">
             <Layers class="h-4 w-4" />
             View All Portfolio Projects
           </a>
           <a
-            href="#/blog"
+            href="/blog"
             class="retro-btn retro-btn-secondary inline-flex items-center gap-2"
           >
             <BookOpen class="h-4 w-4" />
@@ -355,7 +355,7 @@
                 <div class="mt-4 flex flex-wrap gap-1 border-t-2 border-ink pt-3">
                   {#each cat.skills as skill (skill)}
                     <span
-                      class="border border-ink bg-surface px-1.5 py-0.5 font-mono text-[9px] font-bold text-muted-foreground transition-colors duration-150 hover:bg-accent-light hover:text-foreground"
+                      class="border border-ink bg-surface px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted-foreground transition-colors duration-150 hover:bg-accent-light hover:text-foreground"
                     >
                       {skill}
                     </span>

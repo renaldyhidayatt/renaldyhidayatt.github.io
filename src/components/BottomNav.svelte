@@ -31,7 +31,7 @@
     { path: "/blog", icon: FileText, label: "Blog" },
     { path: "/cheatsheet", icon: BookmarkCheck, label: "Cheat" },
     { path: "/portfolio", icon: Briefcase, label: "Portfolio" },
-    { path: "/sertifikat", icon: Award, label: "Sertifikat" },
+    { path: "/sertifikat", icon: Award, label: "Certs" },
     { path: "/about", icon: User, label: "About" },
   ];
 
@@ -48,13 +48,13 @@
         {const Icon = $derived(item.icon)}
         {const active = $derived(isActive(item.path))}
         <a
-          href="#{item.path}"
+          href={item.path}
           class="flex flex-1 flex-col items-center justify-center gap-1 border-2 px-2 py-2 transition-all duration-150 {active
             ? 'border-ink bg-badge text-badge-ink shadow-retro-sm'
             : 'border-transparent text-muted-foreground active:translate-y-0.5'}"
         >
           <Icon size={20} strokeWidth={active ? 2.5 : 2} />
-          <span class="text-[10px] font-black uppercase tracking-wider">
+          <span class="text-[11px] font-black uppercase tracking-wider">
             {item.label}
           </span>
         </a>
@@ -64,7 +64,7 @@
         class="flex flex-1 flex-col items-center justify-center gap-1 border-2 border-transparent px-2 py-2 text-muted-foreground transition-all duration-150 active:translate-y-0.5"
       >
         <Palette size={20} strokeWidth={2} />
-        <span class="text-[10px] font-black uppercase tracking-wider">
+        <span class="text-[11px] font-black uppercase tracking-wider">
           Theme
         </span>
       </button>

@@ -28,7 +28,7 @@
         Sertifikat yang kamu cari tidak ada atau sudah dipindahkan.
       </p>
       <a
-        href="#/sertifikat"
+        href="/sertifikat"
         class="retro-btn retro-btn-secondary inline-flex items-center gap-2 text-xs"
       >
         <ArrowLeft class="size-4" />
@@ -42,7 +42,7 @@
   <Layout maxWidth="max-w-5xl">
     <div class="pt-8">
       <a
-        href="#/sertifikat"
+        href="/sertifikat"
         class="group inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground transition-colors hover:text-primary"
       >
         <ArrowLeft class="size-4 transition-transform group-hover:-translate-x-1" />
@@ -61,7 +61,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <span class="retro-badge">credential</span>
             <span
-              class="border-2 border-ink bg-surface px-2 py-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground"
+              class="border-2 border-ink bg-surface px-2 py-1 text-[11px] font-black uppercase tracking-widest text-muted-foreground"
             >
               {cert.year}
             </span>
@@ -105,7 +105,7 @@
     <section class="mb-10">
       <div class="mb-3 flex items-center gap-3">
         <ShieldCheck class="size-4 text-primary" />
-        <h2 class="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+        <h2 class="text-[11px] font-black uppercase tracking-widest text-muted-foreground">
           Document preview
         </h2>
         <div class="h-[2px] flex-1 bg-border"></div>

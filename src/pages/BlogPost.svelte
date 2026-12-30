@@ -9,14 +9,27 @@
   import type { BlogPost } from "@/utils/content";
   import { Calendar, Clock, ArrowLeft } from "@lucide/svelte";
 
-  let { slug }: { slug: string } = $props();
+  let {
+    slug,
+    initialPost,
+    initialAll,
+  }: {
+    slug: string;
+    initialPost?: BlogPost | null;
+    initialAll?: BlogPost[];
+  } = $props();
 
-  let post = $state<BlogPost | null>(null);
-  let allPosts = $state<BlogPost[]>([]);
-  let isLoading = $state(true);
-  let error = $state<unknown>(null);
+  // svelte-ignore state_referenced_locally
+  let post = $state<BlogPost | null>(initialPost ?? null);
+  // svelte-ignore state_referenced_locally
+  let allPosts = $state<BlogPost[]>(initialAll ?? []);
+  // svelte-ignore state_referenced_locally
+  let isLoading = $state(initialPost === undefined);
+  // svelte-ignore state_referenced_locally
+  let error = $state<unknown>(initialPost === null ? new Error("Not found") : null);
 
   onMount(async () => {
+    if (initialPost !== undefined) return;
     try {
       const [p, all] = await Promise.all([getBlogPost(slug), getBlogPosts()]);
       if (!p) {
@@ -65,7 +78,7 @@
             </p>
           </div>
           <a
-            href="#/blog"
+            href="/blog"
             class="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
             <ArrowLeft class="h-4 w-4" />
@@ -83,7 +96,7 @@
       <div class="mx-auto max-w-screen-xl px-6 pt-12">
         <div class="max-w-[720px]">
           <a
-            href="#/blog"
+            href="/blog"
             class="group mb-10 inline-flex items-center gap-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-primary"
           >
             <ArrowLeft class="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
@@ -177,7 +190,7 @@
           <section class="space-y-8">
             <div class="flex items-center gap-3">
               <span
-                class="px-2 py-0.5 text-[10px] font-black uppercase tracking-widest"
+                class="px-2 py-0.5 text-[11px] font-black uppercase tracking-widest"
                 style="border: 2px solid hsl(var(--border)); background: hsl(var(--foreground)); color: hsl(var(--background))"
               >
                 Continue Reading
@@ -188,7 +201,7 @@
             <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
               {#each randomPosts as randomPost (randomPost.slug)}
                 <a
-                  href="#/blog/{randomPost.slug}"
+                  href="/blog/{randomPost.slug}"
                   class="group block bg-card p-5 transition-all duration-150"
                   style="border: 2px solid hsl(var(--border)); box-shadow: 3px 3px 0 hsl(var(--border))"
                 >
@@ -197,7 +210,7 @@
                       <div class="flex flex-wrap gap-1.5">
                         {#each (randomPost.tags ?? []).slice(0, 2) as tag (tag)}
                           <span
-                            class="bg-accent px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-accent-foreground"
+                            class="bg-accent px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-accent-foreground"
                             style="border: 1.5px solid hsl(var(--border))"
                           >
                             {tag}
@@ -244,7 +257,7 @@
 
         <div class="mb-8 mt-12">
           <a
-            href="#/blog"
+            href="/blog"
             class="inline-flex items-center gap-2 bg-foreground px-5 py-2.5 text-sm font-black uppercase tracking-wider text-background transition-all"
             style="font-family: var(--font-mono); border: 2px solid hsl(var(--border)); box-shadow: 3px 3px 0 hsl(var(--border))"
           >

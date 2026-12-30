@@ -10,7 +10,7 @@
     <div class="flex items-center gap-3">
       <span class="retro-badge">credentials</span>
       <span
-        class="border-2 border-ink bg-surface px-2 py-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground"
+        class="border-2 border-ink bg-surface px-2 py-1 text-[11px] font-black uppercase tracking-widest text-muted-foreground"
       >
         {CERTIFICATES.length} files
       </span>
@@ -37,7 +37,7 @@
     <FileText class="size-5 text-primary" />
     <p class="text-xs text-muted-foreground md:text-sm">
       Certificates are stored locally and served as PDF documents.{" "}
-      <a href="#/about" class="font-black text-primary underline underline-offset-2">
+      <a href="/about" class="font-black text-primary underline underline-offset-2">
         Back to about
       </a>
     </p>

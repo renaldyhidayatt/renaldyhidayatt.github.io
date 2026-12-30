@@ -151,7 +151,7 @@
 
       <!-- Hard-edged progress bar -->
       <div class="relative mt-8">
-        <div class="mb-2 flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+        <div class="mb-2 flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
           <span>Booting the retro web</span>
           <span class="tabular-nums text-foreground">{roundedProgress}%</span>
         </div>
@@ -165,7 +165,7 @@
           </div>
         </div>
 
-        <div class="mt-3 flex items-center justify-between gap-3 font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+        <div class="mt-3 flex items-center justify-between gap-3 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
           <span class="flex items-center gap-1.5">
             <span class="inline-block size-1.5 animate-pulse bg-[var(--terminal-green)]"></span>
             systems online

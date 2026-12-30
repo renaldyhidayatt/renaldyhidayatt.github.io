@@ -55,7 +55,7 @@
         class="slide-in-from-bottom-8 animate-in delay-400 flex flex-col items-center justify-center gap-4 duration-700 sm:flex-row"
       >
         <a
-          href="#/"
+          href="/"
           class="group inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all duration-300 hover:scale-105 hover:bg-primary/90 hover:shadow-xl hover:shadow-primary/30 active:scale-95"
         >
           <House class="h-5 w-5 transition-transform group-hover:-translate-y-0.5" />
@@ -63,7 +63,7 @@
         </a>
 
         <a
-          href="#/blog"
+          href="/blog"
           class="group inline-flex items-center gap-2 rounded-xl border-2 border-border bg-card px-6 py-3 font-semibold text-foreground transition-all duration-300 hover:scale-105 hover:bg-accent active:scale-95"
         >
           <Search class="h-5 w-5 transition-transform group-hover:rotate-12" />
@@ -78,28 +78,28 @@
         </p>
         <div class="flex flex-wrap justify-center gap-3">
           <a
-            href="#/"
+            href="/"
             class="text-sm text-primary transition hover:text-primary/80 hover:underline"
           >
             Home
           </a>
           <span class="text-muted-foreground/40">•</span>
           <a
-            href="#/blog"
+            href="/blog"
             class="text-sm text-primary transition hover:text-primary/80 hover:underline"
           >
             Blog
           </a>
           <span class="text-muted-foreground/40">•</span>
           <a
-            href="#/portfolio"
+            href="/portfolio"
             class="text-sm text-primary transition hover:text-primary/80 hover:underline"
           >
             Portfolio
           </a>
           <span class="text-muted-foreground/40">•</span>
           <a
-            href="#/about"
+            href="/about"
             class="text-sm text-primary transition hover:text-primary/80 hover:underline"
           >
             About

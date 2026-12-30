@@ -7,7 +7,7 @@ export const revealClass = (visible: boolean) =>
   }`;
 
 export const chipClass =
-  "inline-flex items-center border border-ink bg-surface-secondary px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-foreground";
+  "inline-flex items-center border border-ink bg-surface-secondary px-1.5 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-foreground";
 
 export const SHORT_MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",

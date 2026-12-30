@@ -3,11 +3,15 @@
   import ScrollProgress from "./components/ScrollProgress.svelte";
   import App from "./App.svelte";
   import BootHandoff from "./components/BootHandoff.svelte";
+  import { onMount } from "svelte";
   import { applyTheme, getTheme } from "./lib/theme.svelte";
+  import { installLinkInterception } from "./lib/router.svelte";
 
   $effect(() => {
     applyTheme(getTheme());
   });
+
+  onMount(() => installLinkInterception());
 </script>
 
 <svelte:boundary onerror={(error) => console.error("Application render error", error)}>

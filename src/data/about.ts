@@ -24,12 +24,12 @@ export const PROFILE_SUMMARY = [
   {
     title: "Target Roles",
     content:
-      "Junior Backend Engineer • Systems Engineer • Software Engineer (Go / Rust / Java)",
+      "Backend Engineer • Systems Engineer • Software Engineer (Go / Rust / Java / TypeScript)",
   },
   {
     title: "Primary Technologies",
     content:
-      "Go (Golang), Rust, Java (Spring Boot / Quarkus), C (eBPF), PostgreSQL (SQLC), Apache Kafka, Docker",
+      "Go (Golang), Rust, Java (Spring Boot / Quarkus), TypeScript, C (eBPF), PostgreSQL (SQLC), Apache Kafka, Docker, Kubernetes",
   },
   {
     title: "Key Areas of Interest",
@@ -39,7 +39,7 @@ export const PROFILE_SUMMARY = [
   {
     title: "Current Status",
     content:
-      "Recent graduate looking for full-time junior engineering opportunities • Open to Remote, Hybrid, or On-site",
+      "Open to backend / systems engineering roles • Remote, Hybrid, or On-site",
   },
 ];
 

@@ -100,7 +100,7 @@
         <div class="absolute inset-0 -z-10 rounded-full bg-primary/5 blur-[120px]"></div>
         <div class="animate-slide-up space-y-4">
           <div
-            class="mx-auto inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-primary"
+            class="mx-auto inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[11px] font-black uppercase tracking-widest text-primary"
           >
             <Activity class="h-3.5 w-3.5" />
             System Telemetry

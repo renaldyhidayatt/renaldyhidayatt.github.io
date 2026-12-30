@@ -13,9 +13,9 @@ let started = false;
 let interactive = false;
 let pendingClick: { id?: string; ariaLabel?: string } | null = null;
 
-const isHomeHash = () => {
-  const hash = window.location.hash;
-  return hash === "" || hash === "#" || hash === "#/";
+const isHomeRoute = () => {
+  const path = window.location.pathname;
+  return path === "/" || path === "/index.html";
 };
 
 function replayPendingClick() {
@@ -60,7 +60,7 @@ function start(
         window.removeEventListener("click", onClickCapture, true);
         replayPendingClick();
 
-        if (options.restoreScroll && isHomeHash()) {
+        if (options.restoreScroll && isHomeRoute()) {
           window.scrollTo(0, Math.max(0, previousScrollY + (options.scrollDelta ?? 0)));
         } else if (options.resetScroll) {
           window.scrollTo(0, 0);
@@ -76,7 +76,7 @@ function onClickCapture(event: MouseEvent) {
   if (interactive) return;
   const target = event.target as Element | null;
   if (!target) return;
-  // Links navigate via hashchange, which boots the route directly.
+  // Links navigate natively (prerendered pages) or via the router once mounted.
   if (target.closest("a[href]")) return;
 
   // Buttons / tabs in static markup need the SPA: hold the click, boot the app,
@@ -90,7 +90,7 @@ function onClickCapture(event: MouseEvent) {
   start({ restoreScroll: true });
 }
 
-if (!prerendered || !isHomeHash()) {
+if (!prerendered || !isHomeRoute()) {
   start({ resetScroll: true });
 } else {
   // The static hero is fully visible; boot the app on the first interaction
@@ -129,9 +129,9 @@ if (!prerendered || !isHomeHash()) {
   });
   window.addEventListener("click", onClickCapture, true);
 
-  // Always catch hash navigation (nav links, CTAs, back/forward) even if a
-  // prior interaction already kicked off the boot.
-  window.addEventListener("hashchange", () => {
+  // Always catch browser back/forward navigation even if a prior interaction
+  // already kicked off the boot.
+  window.addEventListener("popstate", () => {
     if (!started) {
       start({ resetScroll: true });
     }
@@ -144,6 +144,6 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     window.setTimeout(() => {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }, 8000);
+    }, 3000);
   });
 }

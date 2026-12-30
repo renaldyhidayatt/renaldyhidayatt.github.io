@@ -12,3 +12,5 @@ Allow: /
 
 User-agent: *
 Allow: /
+
+Sitemap: https://renaldyhidayatt.my.id/sitemap.xml

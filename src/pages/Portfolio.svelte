@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import Layout from "@/components/Layout.svelte";
-  import { getPortfolioProjects } from "@/utils/mdx";
+  import { getPortfolioProjectsSync } from "@/utils/mdx";
   import type { PortfolioProject } from "@/utils/content";
   import { Search, ChevronLeft, ChevronRight } from "@lucide/svelte";
   import CheatsheetBanner from "@/components/CheatsheetBanner.svelte";
@@ -10,16 +9,11 @@
   const ITEMS_PER_PAGE = 8; // Load more items to fill 4 columns nicely
   const PAGE_GROUP_SIZE = 5;
 
-  let projects = $state<PortfolioProject[]>([]);
-  let isLoading = $state(true);
+  let projects = $state<PortfolioProject[]>(getPortfolioProjectsSync());
+  const isLoading = false;
   let searchTerm = $state("");
   let selectedTags = $state<string[]>([]);
   let page = $state(1);
-
-  onMount(async () => {
-    projects = await getPortfolioProjects();
-    isLoading = false;
-  });
 
   const allTags = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -131,7 +125,7 @@
           style="animation-delay: 0.3s"
         >
           <span
-            class="mr-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground"
+            class="mr-1 text-[11px] font-black uppercase tracking-wider text-muted-foreground"
           >
             Filter tag:
           </span>
@@ -140,7 +134,7 @@
             <button
               type="button"
               onclick={() => toggleTag(tag)}
-              class="border-2 border-ink px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider transition-all {active
+              class="border-2 border-ink px-2.5 py-1 font-mono text-[11px] font-black uppercase tracking-wider transition-all {active
                 ? 'bg-badge text-badge-ink shadow-retro -translate-y-0.5'
                 : 'bg-surface text-foreground shadow-retro-sm hover:bg-accent-light hover:shadow-retro hover:-translate-y-0.5'}"
             >
@@ -151,7 +145,7 @@
             <button
               type="button"
               onclick={() => (selectedTags = [])}
-              class="border-2 border-ink bg-surface px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider text-muted-foreground hover:bg-accent-light"
+              class="border-2 border-ink bg-surface px-2.5 py-1 font-mono text-[11px] font-black uppercase tracking-wider text-muted-foreground hover:bg-accent-light"
             >
               Clear ✕
             </button>

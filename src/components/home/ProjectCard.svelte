@@ -22,7 +22,7 @@
   class="h-full {revealClass(reveal.isVisible)}"
   style="transition-delay: {index * 110}ms"
 >
-  <a href="#/portfolio/{project.slug}" class="group block h-full">
+  <a href="/portfolio/{project.slug}" class="group block h-full">
     <article
       class="flex h-full flex-col overflow-hidden border-2 border-ink bg-surface shadow-retro-sm transition-all duration-200 hover:-translate-y-1.5 hover:shadow-retro"
     >
@@ -54,12 +54,12 @@
           </div>
         {/if}
         <span
-          class="absolute left-3 top-3 border-2 border-ink bg-badge px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-badge-ink shadow-retro-sm"
+          class="absolute left-3 top-3 border-2 border-ink bg-badge px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-badge-ink shadow-retro-sm"
         >
           Case study
         </span>
         <span
-          class="absolute bottom-3 right-3 border-2 border-ink bg-surface px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-foreground shadow-retro-sm"
+          class="absolute bottom-3 right-3 border-2 border-ink bg-surface px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-foreground shadow-retro-sm"
         >
           0{index + 1} / 03
         </span>
@@ -86,13 +86,13 @@
           <div class="flex items-center justify-between border-t-2 border-ink pt-4">
             <time
               datetime={project.updated_at ?? project.date}
-              class="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground"
+              class="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
             >
               <Calendar class="size-3.5" />
               {dateLabel}
             </time>
             <span
-              class="flex items-center gap-1.5 font-mono text-[10px] font-black uppercase tracking-[0.16em] text-primary"
+              class="flex items-center gap-1.5 font-mono text-[11px] font-black uppercase tracking-[0.16em] text-primary"
             >
               Open
               <ArrowRight

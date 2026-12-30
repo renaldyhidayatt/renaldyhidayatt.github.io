@@ -64,7 +64,7 @@
         </h2>
 
         <p class="mx-auto max-w-lg text-xs leading-relaxed text-muted-foreground md:text-sm">
-          Fresh graduate focused on backend and systems engineering through hands-on projects and self-study.
+          Backend and systems engineer focused on reliable services, distributed messaging, and observability.
         </p>
 
         <div class="flex flex-wrap items-center justify-center gap-3 pt-2">

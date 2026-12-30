@@ -3,9 +3,14 @@
   import Index from "./pages/Index.svelte";
   import { router } from "./lib/router.svelte";
   import { PRERENDER_KEY } from "./lib/prerender";
+  import { applyRouteMeta } from "./lib/head";
 
   let { prerender = false }: { prerender?: boolean } = $props();
   setContext(PRERENDER_KEY, untrack(() => prerender));
+
+  $effect(() => {
+    applyRouteMeta(router.path);
+  });
 
   type RouteMatch =
     | { type: "index" }
@@ -79,7 +84,7 @@
         role="status"
         aria-live="polite"
       >
-        <span class="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-muted-foreground">
+        <span class="font-mono text-[11px] font-bold uppercase tracking-[0.24em] text-muted-foreground">
           Loading…
         </span>
       </div>

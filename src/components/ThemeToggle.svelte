@@ -50,7 +50,7 @@
   >
     {#if mounted}
       <div class="max-h-[400px] overflow-y-auto p-2">
-        <div class="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+        <div class="px-3 py-2 text-[11px] font-black uppercase tracking-widest text-muted-foreground">
           Select Theme
         </div>
         {#each themes as t (t.value)}
