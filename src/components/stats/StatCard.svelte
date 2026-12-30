@@ -24,7 +24,7 @@
 
 <div
   bind:this={el}
-  class="glass group relative transform-gpu rounded-3xl border border-border/50 p-8 shadow-2xl shadow-primary/5 transition-[transform,opacity] duration-700 hover:border-primary/50 {reveal.isVisible
+  class="glass group relative transform-gpu rounded-3xl border border-border/50 p-5 shadow-2xl shadow-primary/5 transition-[transform,opacity] duration-700 hover:border-primary/50 sm:p-8 {reveal.isVisible
     ? 'translate-y-0 opacity-100'
     : 'translate-y-8 opacity-0'}"
   style="transition-delay: {index * 100}ms; will-change: transform, opacity;"

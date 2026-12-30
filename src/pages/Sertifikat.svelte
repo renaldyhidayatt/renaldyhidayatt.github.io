@@ -15,8 +15,8 @@
         {CERTIFICATES.length} files
       </span>
     </div>
-    <h1 class="text-4xl font-black leading-none tracking-tighter text-foreground md:text-6xl">
-      Sertifikat
+    <h1 class="text-3xl font-black leading-none tracking-tighter text-foreground sm:text-4xl md:text-6xl">
+      Certificates
     </h1>
     <p class="max-w-2xl text-sm leading-relaxed text-muted-foreground md:text-base">
       A collection of certifications and training credentials covering cybersecurity, offensive

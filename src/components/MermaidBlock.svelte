@@ -51,13 +51,13 @@
   >
     <div style="display: flex; align-items: center; gap: 0.5rem;">
       <span
-        style="font-family: var(--font-mono); font-size: 10px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); padding: 2px 6px; border: 1.5px solid hsl(var(--border));"
+        style="font-family: var(--font-mono); font-size: 11px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); padding: 2px 6px; border: 1.5px solid hsl(var(--border));"
       >
         MERMAID
       </span>
       {#if renderResult?.success && renderResult.type}
         <span
-          style="font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.85;"
+          style="font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.85;"
         >
           {renderResult.type}
         </span>
@@ -65,7 +65,7 @@
     </div>
 
     <!-- Action Controls -->
-    <div style="display: flex; align-items: center; gap: 0.4rem;">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;">
       {#if !isFailed}
         <!-- Toggle Diagram / Code -->
         <div
@@ -74,7 +74,7 @@
           <button
             type="button"
             onclick={() => (viewMode = "diagram")}
-            style="display: flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; border: none; cursor: pointer; background: {activeView ===
+            style="display: flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; border: none; cursor: pointer; background: {activeView ===
             'diagram'
               ? 'hsl(var(--background))'
               : 'transparent'}; color: {activeView === 'diagram'
@@ -88,7 +88,7 @@
           <button
             type="button"
             onclick={() => (viewMode = "code")}
-            style="display: flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; border: none; cursor: pointer; background: {activeView ===
+            style="display: flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; border: none; cursor: pointer; background: {activeView ===
             'code'
               ? 'hsl(var(--background))'
               : 'transparent'}; color: {activeView === 'code'
@@ -143,7 +143,7 @@
       <button
         type="button"
         onclick={handleCopy}
-        style="display: flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: hsl(var(--background)); background: transparent; border: none; cursor: pointer; padding: 2px 6px; outline: none;"
+        style="display: flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: hsl(var(--background)); background: transparent; border: none; cursor: pointer; padding: 2px 6px; outline: none;"
         aria-label="Copy Mermaid syntax"
       >
         {#if copied}
@@ -160,8 +160,8 @@
   <!-- Body -->
   {#if activeView === "diagram" && renderResult?.success}
     <div
-      class="pele-diagram-wrapper custom-scrollbar"
-      style="overflow-x: auto; padding: 1.5rem; background: hsl(var(--card)); display: flex; justify-content: center; align-items: center; min-height: 140px;"
+      class="pele-diagram-wrapper custom-scrollbar p-4 sm:p-6"
+      style="overflow-x: auto; background: hsl(var(--card)); display: flex; justify-content: center; align-items: center; min-height: 140px;"
     >
       <div
         style="transform: scale({scale}); transform-origin: center center; transition: transform 120ms ease-out; max-width: 100%; width: 100%; display: flex; justify-content: center;"

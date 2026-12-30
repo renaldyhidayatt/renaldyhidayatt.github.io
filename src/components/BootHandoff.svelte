@@ -165,12 +165,13 @@
           </div>
         </div>
 
-        <div class="mt-3 flex items-center justify-between gap-3 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
           <span class="flex items-center gap-1.5">
             <span class="inline-block size-1.5 animate-pulse bg-[var(--terminal-green)]"></span>
             systems online
           </span>
-          <span>click or press any key to skip</span>
+          <span class="sm:hidden">tap to skip</span>
+          <span class="hidden sm:inline">click or press any key to skip</span>
         </div>
       </div>
     </div>

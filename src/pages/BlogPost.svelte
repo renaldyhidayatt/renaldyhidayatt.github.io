@@ -54,7 +54,7 @@
 
 {#if isLoading}
   <Layout>
-    <main class="mx-auto max-w-[720px] px-6 py-20">
+    <div class="mx-auto max-w-[720px] py-20">
       <div class="flex min-h-[60vh] items-center justify-center">
         <div class="space-y-4 text-center">
           <div
@@ -63,11 +63,11 @@
           <p class="text-sm font-medium text-muted-foreground">Loading article...</p>
         </div>
       </div>
-    </main>
+    </div>
   </Layout>
 {:else if error || !post}
   <Layout>
-    <main class="mx-auto max-w-[720px] px-6 py-20">
+    <div class="mx-auto max-w-[720px] py-20">
       <div class="flex min-h-[60vh] items-center justify-center">
         <div class="space-y-6 text-center">
           <div class="text-6xl">📄</div>
@@ -86,14 +86,14 @@
           </a>
         </div>
       </div>
-    </main>
+    </div>
   </Layout>
 {:else}
   <Layout maxWidth="max-w-screen-2xl">
     <ReadingProgress />
-    <main class="pb-20 md:pb-0">
+    <div>
       <!-- ── Article Header ──────────────────────────────── -->
-      <div class="mx-auto max-w-screen-xl px-6 pt-12">
+      <div class="mx-auto max-w-screen-xl pt-10 md:pt-12">
         <div class="max-w-[720px]">
           <a
             href="/blog"
@@ -120,7 +120,7 @@
 
             <!-- Title -->
             <h1
-              class="text-4xl font-black leading-[1.1] tracking-tight text-foreground md:text-5xl"
+              class="text-3xl font-black leading-[1.1] tracking-tight text-foreground sm:text-4xl md:text-5xl"
             >
               {post.title}
             </h1>
@@ -155,9 +155,9 @@
 
       <!-- ── Article Body & TOC ────────────────────────── -->
       <div
-        class="mx-auto mt-12 grid max-w-screen-xl grid-cols-1 gap-12 px-6 lg:grid-cols-[1fr_280px] lg:gap-24 xl:gap-32"
+        class="mx-auto mt-12 grid max-w-screen-xl grid-cols-1 gap-12 lg:grid-cols-[1fr_280px] lg:gap-24 xl:gap-32"
       >
-        <article class="w-full max-w-[720px] space-y-12">
+        <article class="w-full min-w-0 max-w-[720px] space-y-12">
           <!-- Hero Image -->
           {#if post.image}
             <div
@@ -179,7 +179,7 @@
       </div>
 
       <!-- ── Related Articles ─────────────────────────── -->
-      <div class="mx-auto mt-20 max-w-[960px] px-6">
+      <div class="mx-auto mt-20 max-w-[960px]">
         <div class="mb-14 h-[3px] bg-border"></div>
 
         <div class="mb-14">
@@ -266,6 +266,6 @@
           </a>
         </div>
       </div>
-    </main>
+    </div>
   </Layout>
 {/if}

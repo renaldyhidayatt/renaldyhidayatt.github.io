@@ -33,9 +33,9 @@
 </script>
 
 <Layout maxWidth="w-full">
-  <main class="mx-auto max-w-6xl px-6 py-20 pb-20 md:pb-16">
+  <div class="mx-auto max-w-6xl py-14 md:py-20">
     <!-- ── Hero Profile Header ── -->
-    <header class="relative mb-20">
+    <header class="relative mb-14 md:mb-20">
       <div class="grid items-center gap-12 md:grid-cols-[260px_1fr]">
         <!-- Profile photo in brutalist retro paper frame -->
         <div class="group animate-scale-in mx-auto max-w-[260px] md:mx-0">
@@ -98,14 +98,14 @@
             <button
               type="button"
               onclick={handleCopyEmail}
-              class="retro-btn retro-btn-secondary group whitespace-nowrap"
+              class="retro-btn retro-btn-secondary group max-w-full"
             >
               {#if copiedEmail}
-                <Check class="h-4 w-4 text-primary" />
+                <Check class="h-4 w-4 shrink-0 text-primary" />
               {:else}
-                <Copy class="h-4 w-4" />
+                <Copy class="h-4 w-4 shrink-0" />
               {/if}
-              <span>{copiedEmail ? "Email Copied!" : "renaldyhidayatt@gmail.com"}</span>
+              <span class="break-all">{copiedEmail ? "Email Copied!" : "renaldyhidayatt@gmail.com"}</span>
             </button>
             <a
               href="https://linkedin.com/in/renaldyhidayatt"
@@ -131,12 +131,12 @@
 
       <!-- ── Key Metrics Strip ── -->
       <div
-        class="animate-fade-in mt-12 grid grid-cols-2 gap-4 md:grid-cols-4"
+        class="animate-fade-in mt-10 grid grid-cols-2 gap-3 md:mt-12 md:grid-cols-4 md:gap-4"
         style="animation-delay: 0.25s"
       >
         {#each STATS as stat (stat.label)}
           <div
-            class="retro-card group p-5 transition-transform duration-200 hover:-translate-y-1"
+            class="retro-card group p-4 transition-transform duration-200 hover:-translate-y-1 sm:p-5"
           >
             <div class="font-mono text-2xl font-black text-primary md:text-3xl">
               {stat.value}
@@ -151,7 +151,7 @@
     </header>
 
     <!-- ── Content Sections ── -->
-    <div class="space-y-24">
+    <div class="space-y-16 md:space-y-24">
       <!-- 1. About Me / Profile Overview -->
       <AboutSec title="About Me" badge="Background" delay="0s">
         <div class="retro-paper space-y-6 p-6 md:p-8">
@@ -367,5 +367,5 @@
         </div>
       </AboutSec>
     </div>
-  </main>
+  </div>
 </Layout>

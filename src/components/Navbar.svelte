@@ -63,12 +63,12 @@
     </a>
 
     <!-- Navigation Items -->
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-1 lg:gap-2">
       {#each navItems as item (item.path)}
         {const active = $derived(isActive(item.path))}
         <a
           href={item.path}
-          class="border-2 px-4 py-1.5 text-xs font-black uppercase tracking-wider transition-all duration-150 {active
+          class="border-2 px-2.5 py-1.5 text-xs font-black uppercase tracking-wider transition-all duration-150 xl:px-4 {active
             ? '-translate-y-0.5 border-ink bg-badge text-badge-ink shadow-retro-sm'
             : 'border-transparent text-muted-foreground hover:border-ink hover:bg-accent-light hover:text-foreground'}"
         >

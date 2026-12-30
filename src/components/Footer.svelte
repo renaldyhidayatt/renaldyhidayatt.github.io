@@ -42,18 +42,18 @@
   ];
 </script>
 
-<footer class="relative mt-32 overflow-hidden pb-12">
+<footer class="relative mt-20 overflow-hidden pb-32 md:mt-32 md:pb-12">
   <div class="mx-auto max-w-6xl px-6">
     <!-- CTA panel -->
     <div
       bind:this={el}
-      class="retro-paper relative mb-16 p-8 text-center transition-[transform,opacity] duration-700 md:p-12 {reveal.isVisible
+      class="retro-paper relative mb-16 p-5 text-center transition-[transform,opacity] duration-700 sm:p-8 md:p-12 {reveal.isVisible
         ? 'opacity-100 translate-y-0'
         : 'opacity-0 translate-y-12'}"
     >
       <div class="relative mx-auto max-w-2xl space-y-4">
         <!-- Status badge -->
-        <div class="inline-flex items-center gap-2 border-2 border-ink bg-badge px-3 py-1 font-mono text-xs font-bold text-badge-ink shadow-retro-sm">
+        <div class="inline-flex max-w-full items-center gap-2 border-2 border-ink bg-badge px-3 py-1 font-mono text-[11px] font-bold text-badge-ink shadow-retro-sm sm:text-xs">
           <Terminal class="h-3.5 w-3.5" />
           <span>STATUS: OPEN TO ENGINEERING OPPORTUNITIES</span>
         </div>

@@ -7,8 +7,8 @@
 </script>
 
 <Layout>
-  <main
-    class="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 py-20 pb-32 text-center md:pb-20"
+  <div
+    class="relative flex flex-1 flex-col items-center justify-center overflow-hidden py-16 text-center md:py-20"
   >
     <div class="pointer-events-none absolute inset-0 overflow-hidden">
       <div
@@ -111,5 +111,5 @@
     <div
       class="absolute bottom-0 left-0 right-0 h-px bg-linear-to-r from-transparent via-border to-transparent"
     ></div>
-  </main>
+  </div>
 </Layout>

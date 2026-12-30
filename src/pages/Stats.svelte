@@ -81,8 +81,8 @@
 </script>
 
 {#if isLoading}
-  <Layout>
-    <main class="mx-auto max-w-6xl px-6 py-20">
+  <Layout maxWidth="max-w-6xl">
+    <div class="py-20">
       <div class="flex min-h-[50vh] items-center justify-center">
         <div class="relative">
           <div class="h-16 w-16 rounded-full border-4 border-primary/20"></div>
@@ -91,12 +91,12 @@
           ></div>
         </div>
       </div>
-    </main>
+    </div>
   </Layout>
 {:else}
-  <Layout>
-    <main class="mx-auto max-w-6xl px-6 py-20 pb-20 font-sans md:pb-0">
-      <header class="relative mb-20 space-y-10 text-center">
+  <Layout maxWidth="max-w-6xl">
+    <div class="py-12 font-sans md:py-20">
+      <header class="relative mb-12 space-y-8 text-center md:mb-20 md:space-y-10">
         <div class="absolute inset-0 -z-10 rounded-full bg-primary/5 blur-[120px]"></div>
         <div class="animate-slide-up space-y-4">
           <div
@@ -106,12 +106,12 @@
             System Telemetry
           </div>
           <h1
-            class="text-5xl font-black leading-tight tracking-tighter text-foreground md:text-7xl"
+            class="text-4xl font-black leading-tight tracking-tighter text-foreground sm:text-5xl md:text-7xl"
           >
             Engineering <span class="italic text-primary">Metrics</span>
           </h1>
           <p
-            class="mx-auto max-w-2xl text-lg leading-relaxed text-muted-foreground"
+            class="mx-auto max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg"
           >
             Real-time telemetry from my development environment, reflecting thousands of hours
             of architectural design and code execution.
@@ -120,7 +120,7 @@
       </header>
 
       <!-- ── Main Stat Grid ── -->
-      <section class="mb-12 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+      <section class="mb-10 grid grid-cols-1 gap-4 sm:gap-6 md:mb-12 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           icon={TrendingUp}
           label="Dev Level"
@@ -151,74 +151,74 @@
         />
       </section>
 
-      <section class="mb-12 grid grid-cols-1 gap-6 md:grid-cols-2">
+      <section class="mb-10 grid grid-cols-1 gap-4 sm:gap-6 md:mb-12 md:grid-cols-2">
         <div
-          class="glass-strong group relative rounded-[40px] border-border/50 p-8 transition-all duration-500 hover:border-primary/50"
+          class="glass-strong group relative rounded-3xl border-border/50 p-5 transition-all duration-500 hover:border-primary/50 sm:rounded-[40px] sm:p-8"
         >
-          <div class="flex items-center gap-6">
+          <div class="flex items-center gap-4 sm:gap-6">
             <div
-              class="flex h-16 w-16 items-center justify-center rounded-2xl border border-orange-500/20 bg-orange-500/10 transition-all duration-500 group-hover:bg-orange-500 group-hover:text-white"
+              class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-orange-500/20 bg-orange-500/10 transition-all duration-500 group-hover:bg-orange-500 group-hover:text-white sm:h-16 sm:w-16"
             >
-              <Flame class="h-8 w-8" />
+              <Flame class="h-7 w-7 sm:h-8 sm:w-8" />
             </div>
             <div>
               <p class="mb-1 text-xs font-black uppercase tracking-widest text-muted-foreground">
                 Current Streak
               </p>
-              <p class="text-4xl font-black text-foreground">
+              <p class="text-3xl font-black text-foreground sm:text-4xl">
                 {stats.current_streak}{" "}
-                <span class="text-lg text-muted-foreground">Days</span>
+                <span class="text-base text-muted-foreground sm:text-lg">Days</span>
               </p>
             </div>
           </div>
         </div>
         <div
-          class="glass-strong group relative rounded-[40px] border-border/50 p-8 transition-all duration-500 hover:border-primary/50"
+          class="glass-strong group relative rounded-3xl border-border/50 p-5 transition-all duration-500 hover:border-primary/50 sm:rounded-[40px] sm:p-8"
         >
-          <div class="flex items-center gap-6">
+          <div class="flex items-center gap-4 sm:gap-6">
             <div
-              class="flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 transition-all duration-500 group-hover:bg-primary group-hover:text-primary-foreground"
+              class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 transition-all duration-500 group-hover:bg-primary group-hover:text-primary-foreground sm:h-16 sm:w-16"
             >
-              <Award class="h-8 w-8" />
+              <Award class="h-7 w-7 sm:h-8 sm:w-8" />
             </div>
             <div>
               <p class="mb-1 text-xs font-black uppercase tracking-widest text-muted-foreground">
                 Longest Streak
               </p>
-              <p class="text-4xl font-black text-foreground">
+              <p class="text-3xl font-black text-foreground sm:text-4xl">
                 {stats.longest_streak}{" "}
-                <span class="text-lg text-muted-foreground">Days</span>
+                <span class="text-base text-muted-foreground sm:text-lg">Days</span>
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      <div class="grid grid-cols-1 gap-8 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
         <!-- ── Heatmap section ── -->
-        <section class="lg:col-span-2">
+        <section class="min-w-0 lg:col-span-2">
           <div
-            class="glass group relative h-full overflow-hidden rounded-[50px] border-border/50 p-10"
+            class="glass group relative h-full overflow-hidden rounded-3xl border-border/50 p-5 sm:rounded-[40px] sm:p-8 lg:rounded-[50px] lg:p-10"
           >
             <div class="absolute right-0 top-0 p-8 opacity-5">
               <BarChart3 class="h-32 w-32" />
             </div>
-            <div class="relative space-y-10">
-              <div class="flex items-center gap-4">
+            <div class="relative space-y-6 sm:space-y-10">
+              <div class="flex items-center gap-3 sm:gap-4">
                 <div
-                  class="rounded-2xl border border-primary/20 bg-primary/10 p-3 text-primary"
+                  class="shrink-0 rounded-2xl border border-primary/20 bg-primary/10 p-2.5 text-primary sm:p-3"
                 >
-                  <Calendar class="h-6 w-6" />
+                  <Calendar class="h-5 w-5 sm:h-6 sm:w-6" />
                 </div>
-                <h2 class="text-3xl font-black tracking-tighter text-foreground">
+                <h2 class="text-2xl font-black tracking-tighter text-foreground sm:text-3xl">
                   Commit Frequency
                 </h2>
               </div>
               <ActivityHeatmap dailyActivity={stats.daily_activity} />
               <div
-                class="flex items-center gap-2 rounded-2xl border border-primary/10 bg-primary/5 p-4 text-xs italic text-muted-foreground"
+                class="flex items-center gap-2 rounded-2xl border border-primary/10 bg-primary/5 p-3 text-xs italic text-muted-foreground sm:p-4"
               >
-                <Target class="h-4 w-4 text-primary" />
+                <Target class="h-4 w-4 shrink-0 text-primary" />
                 Data represents interactive editor sessions and local binary executions.
               </div>
             </div>
@@ -226,21 +226,21 @@
         </section>
 
         <!-- ── Language section ── -->
-        <section class="lg:col-span-1">
+        <section class="min-w-0 lg:col-span-1">
           <div
-            class="glass relative h-full overflow-hidden rounded-[50px] border-border/50 p-10"
+            class="glass relative h-full overflow-hidden rounded-3xl border-border/50 p-5 sm:rounded-[40px] sm:p-8 lg:rounded-[50px] lg:p-10"
           >
             <div class="absolute right-0 top-0 p-8 opacity-5">
               <Binary class="h-32 w-32" />
             </div>
-            <div class="relative space-y-8">
-              <div class="flex items-center gap-4">
+            <div class="relative space-y-6 sm:space-y-8">
+              <div class="flex items-center gap-3 sm:gap-4">
                 <div
-                  class="rounded-2xl border border-primary/20 bg-primary/10 p-3 text-primary"
+                  class="shrink-0 rounded-2xl border border-primary/20 bg-primary/10 p-2.5 text-primary sm:p-3"
                 >
-                  <Code2 class="h-6 w-6" />
+                  <Code2 class="h-5 w-5 sm:h-6 sm:w-6" />
                 </div>
-                <h2 class="text-2xl font-black tracking-tighter text-foreground">
+                <h2 class="text-xl font-black tracking-tighter text-foreground sm:text-2xl">
                   Stack Usage
                 </h2>
               </div>
@@ -260,16 +260,16 @@
       </div>
 
       <footer
-        class="glass-strong animate-fade-in mt-20 flex items-start gap-4 rounded-[32px] border-primary/10 p-8 text-sm text-muted-foreground"
+        class="glass-strong animate-fade-in mt-12 flex items-start gap-3 rounded-3xl border-primary/10 p-5 text-xs text-muted-foreground sm:mt-20 sm:gap-4 sm:rounded-[32px] sm:p-8 sm:text-sm"
         style="animation-delay: 0.8s"
       >
-        <Activity class="h-6 w-6 shrink-0 text-primary" />
+        <Activity class="h-5 w-5 shrink-0 text-primary sm:h-6 sm:w-6" />
         <p class="italic leading-relaxed">
           The metrics above are autonomously aggregated from local telemetry and production
           logs. They serve as a proof-of-focus, visualizing the thousands of invisible
           engineering steps behind every project in my portfolio.
         </p>
       </footer>
-    </main>
+    </div>
   </Layout>
 {/if}

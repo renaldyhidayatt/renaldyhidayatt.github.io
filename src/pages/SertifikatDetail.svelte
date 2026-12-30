@@ -22,17 +22,17 @@
         <FileText class="size-8 text-muted-foreground" />
       </span>
       <h1 class="text-3xl font-black tracking-tighter text-foreground md:text-4xl">
-        Sertifikat tidak ditemukan
+        Certificate not found
       </h1>
       <p class="text-sm text-muted-foreground md:text-base">
-        Sertifikat yang kamu cari tidak ada atau sudah dipindahkan.
+        The certificate you're looking for doesn't exist or has been moved.
       </p>
       <a
         href="/sertifikat"
         class="retro-btn retro-btn-secondary inline-flex items-center gap-2 text-xs"
       >
         <ArrowLeft class="size-4" />
-        Kembali ke daftar sertifikat
+        Back to certificates
       </a>
     </div>
   </Layout>
@@ -57,7 +57,7 @@
         >
           <Icon class="size-7" />
         </span>
-        <div class="space-y-2">
+        <div class="min-w-0 space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <span class="retro-badge">credential</span>
             <span
@@ -67,7 +67,7 @@
             </span>
           </div>
           <h1
-            class="text-3xl font-black leading-none tracking-tighter text-foreground md:text-5xl"
+            class="text-2xl font-black leading-tight tracking-tighter text-foreground sm:text-3xl md:text-5xl"
           >
             {cert.title}
           </h1>
@@ -112,12 +112,12 @@
       </div>
 
       <div class="retro-card overflow-hidden">
-        <object data={href} type="application/pdf" title={cert.title} class="block h-[70vh] w-full md:h-[80vh]">
-          <div class="space-y-4 p-8 text-center">
+        <object data={href} type="application/pdf" title={cert.title} class="block h-[60vh] w-full sm:h-[70vh] md:h-[80vh]">
+          <div class="space-y-4 p-5 text-center sm:p-8">
             <FileText class="mx-auto size-10 text-muted-foreground" />
             <p class="mx-auto max-w-md text-sm leading-relaxed text-muted-foreground">
-              Browser kamu tidak bisa menampilkan PDF langsung di halaman ini. Buka di tab baru
-              atau unduh filenya lewat tombol di atas.
+              Your browser can't display the PDF inline. Open it in a new tab or download it
+              using the buttons above.
             </p>
             <a
               href={href}

@@ -1528,7 +1528,7 @@ html:not([data-motion="full"]) .role-item {
   position: absolute;
   top: -12px;
   left: 14px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1616,7 +1616,7 @@ html:not([data-motion="full"]) .role-item {
   top: 50%;
   transform: translate(-50%, -50%);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.2em;
   color: hsl(var(--muted-foreground));
@@ -1674,7 +1674,7 @@ html:not([data-motion="full"]) .role-item {
 
 .mdx-codeblock-lang-label {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1686,7 +1686,7 @@ html:not([data-motion="full"]) .role-item {
   align-items: center;
   gap: 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;

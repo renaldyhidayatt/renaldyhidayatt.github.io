@@ -16,7 +16,7 @@
 
 <div class="min-h-screen bg-background text-foreground selection:bg-accent">
   <Navbar />
-  <main class="{maxWidth} mx-auto px-6 pb-20 md:pb-0">
+  <main class="{maxWidth} mx-auto px-6 pb-28 md:pb-0">
     {@render children?.()}
   </main>
   {#if !isPrerender}

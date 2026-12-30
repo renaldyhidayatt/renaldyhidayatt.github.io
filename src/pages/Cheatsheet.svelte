@@ -91,17 +91,17 @@
 
 {#if isLoading}
   <Layout>
-    <main class="mx-auto max-w-6xl px-6 py-20">
+    <div class="mx-auto max-w-6xl py-20">
       <div class="flex min-h-[50vh] items-center justify-center">
         <div
           class="h-16 w-16 animate-spin rounded-full border-4 border-primary/20 border-t-primary"
         ></div>
       </div>
-    </main>
+    </div>
   </Layout>
 {:else}
   <Layout maxWidth="w-full">
-    <main class="w-full px-6 py-16 font-mono md:px-12 lg:px-16">
+    <div class="w-full py-12 font-mono md:px-12 md:py-16 lg:px-16">
       <header class="mb-14 space-y-8">
         <div class="animate-slide-up space-y-4">
           <div class="retro-badge inline-flex items-center gap-2">
@@ -133,17 +133,17 @@
             type="text"
             placeholder="Search topics, versions, or tags... (e.g. kafka, grpc, postgres)"
             bind:value={searchTerm}
-            class="w-full border-2 border-ink bg-surface py-2.5 pl-11 pr-4 font-mono text-xs text-foreground shadow-retro-sm transition-all placeholder:text-muted-foreground focus:shadow-retro focus:outline-hidden md:text-sm"
+            class="w-full border-2 border-ink bg-surface py-2.5 pl-11 pr-4 font-mono text-base text-foreground shadow-retro-sm transition-all placeholder:text-muted-foreground focus:shadow-retro focus:outline-hidden md:text-sm"
           />
         </div>
 
         {#if allTags.length > 0}
           <div
-            class="mt-4 flex animate-fade-in flex-wrap items-center gap-2"
+            class="-mx-1 mt-4 flex animate-fade-in items-center gap-2 overflow-x-auto px-1 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] sm:flex-wrap sm:overflow-x-visible sm:pb-0 [&::-webkit-scrollbar]:hidden"
             style="animation-delay: 0.3s"
           >
             <span
-              class="mr-1 inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-muted-foreground"
+              class="mr-1 inline-flex shrink-0 items-center gap-1 text-[11px] font-black uppercase tracking-wider text-muted-foreground"
             >
               <Tag class="h-3 w-3" />
               Filter tags:
@@ -153,7 +153,7 @@
               <button
                 type="button"
                 onclick={() => toggleTag(tag)}
-                class="border-2 border-ink px-2.5 py-1 font-mono text-[11px] font-black uppercase tracking-wider transition-all {active
+                class="shrink-0 border-2 border-ink px-2.5 py-1 font-mono text-[11px] font-black uppercase tracking-wider transition-all {active
                   ? 'bg-badge text-badge-ink shadow-retro -translate-y-0.5'
                   : 'bg-surface text-foreground shadow-retro-sm hover:bg-accent-light hover:shadow-retro hover:-translate-y-0.5'}"
               >
@@ -164,7 +164,7 @@
               <button
                 type="button"
                 onclick={() => (selectedTags = [])}
-                class="border-2 border-ink bg-surface px-2.5 py-1 font-mono text-[11px] font-black uppercase tracking-wider text-muted-foreground hover:bg-accent-light"
+                class="shrink-0 border-2 border-ink bg-surface px-2.5 py-1 font-mono text-[11px] font-black uppercase tracking-wider text-muted-foreground hover:bg-accent-light"
               >
                 Clear ✕
               </button>
@@ -206,7 +206,7 @@
               <ChevronLeft class="h-5 w-5" />
             </button>
 
-            <div class="flex items-center gap-2">
+            <div class="hidden items-center gap-2 sm:flex">
               {#each pageNumbers as num (num)}
                 <button
                   type="button"
@@ -221,6 +221,12 @@
                 </button>
               {/each}
             </div>
+            <span
+              class="min-w-16 text-center font-mono text-sm font-black uppercase tracking-wider text-muted-foreground sm:hidden"
+              aria-live="polite"
+            >
+              {page} / {totalPages}
+            </span>
 
             <button
               type="button"
@@ -265,6 +271,6 @@
           </div>
         </div>
       </section>
-    </main>
+    </div>
   </Layout>
 {/if}

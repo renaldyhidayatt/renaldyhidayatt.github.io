@@ -126,7 +126,7 @@
           class="mt-5 flex min-h-[3.25rem] items-start justify-center gap-2 font-mono text-sm sm:min-h-[1.75rem] md:text-base lg:justify-start"
         >
           <span class="mt-px text-primary" aria-hidden="true">➜</span>
-          <div class="relative flex-1 overflow-hidden text-left">
+          <div class="relative min-w-0 overflow-hidden text-left lg:flex-1">
             <span aria-hidden="true" class="invisible block font-bold tracking-tight">
               {longestRole}
             </span>
