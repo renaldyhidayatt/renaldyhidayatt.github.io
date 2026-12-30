@@ -43,7 +43,7 @@
             class="retro-paper -rotate-2 p-3 transition-transform duration-300 group-hover:rotate-0"
           >
             <img
-              src={getTheme().includes("dark") ? "/dark.png" : "/light.png"}
+              src={"/renaldyhidayatt.png"}
               alt="Renaldy Hidayat"
               class="aspect-square w-full border-2 border-ink object-cover grayscale-[0.15] transition-all duration-300 group-hover:grayscale-0"
             />
