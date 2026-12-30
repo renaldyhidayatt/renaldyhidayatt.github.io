@@ -62,6 +62,21 @@ Datasource ──query──▶ Panel ──render──▶ Dashboard ──brow
 > in the UI can change without review and is lost on reinstall. Files in Git = versioned,
 > reviewed, and rollback-able.
 
+```mermaid
+flowchart LR
+  VARS["Template variables: namespace, pod, service"] --> TARGET
+  subgraph PANEL["Panel"]
+    TARGET["Target 1: PromQL query"] --> RESULT["Query result frames"]
+    TARGET2["Target 2: second query"] --> RESULT
+    RESULT --> TRANS["Transformations"]
+    TRANS --> VIZ["Visualization: timeseries, stat, table"]
+  end
+  DS["Datasource: Prometheus, Loki, Jaeger"] <-->|query at refresh interval or time range change| TARGET
+  VIZ --> DASH["Dashboard JSON"]
+  GIT["Git: dashboard JSON"] -->|provisioning on start| DASH
+  DASH --> VIEWER["Viewer in browser"]
+```
+
 ---
 
 ## Dashboard JSON structure
@@ -469,6 +484,30 @@ sum(rate(http_server_requests_total{job="order-service",status=~"5.."}[5m]))
 
 > **Pitfall:** `repeat_interval` too small (e.g. 1m) → notification spam when an alert
 > flaps. `group_wait` + `group_interval` + `repeat_interval` must increase in tiers.
+
+```mermaid
+sequenceDiagram
+  participant R as Grafana alert rule
+  participant E as Scheduler + Prometheus datasource
+  participant P as Notification policy
+  participant CP as Contact point slack-backend
+
+  loop every evaluation interval
+    R->>E: evaluate PromQL over time range
+    E-->>R: value, for example error ratio 0.08
+  end
+  R->>R: threshold exceeded, state Pending for `for` duration
+  alt threshold still exceeded after for
+    R->>R: state Firing
+  else back under threshold
+    R->>R: state Normal, no notification
+  end
+  R->>P: route by labels, group_by grafana_folder and alertname
+  P->>P: wait group_wait 30s, then group_interval 5m
+  P->>CP: send notification to Slack
+  Note over P,CP: next repeat only after repeat_interval 4h
+  P->>CP: severity=critical also routes to PagerDuty
+```
 
 ---
 

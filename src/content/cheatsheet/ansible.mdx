@@ -64,6 +64,26 @@ controller (laptop/CI)  ──SSH──>  managed node
 Flow of one run: parse inventory → gather facts → run plays per host (parallel, `forks`) →
 tasks that are `changed` flag handlers → handlers run at the end of the play.
 
+```mermaid
+sequenceDiagram
+  participant CTL as Controller (laptop/CI)
+  participant INV as inventory.ini
+  participant H1 as Host web-01
+  participant H2 as Host web-02
+
+  CTL->>INV: parse inventory and group_vars
+  CTL->>H1: gather_facts (setup module)
+  CTL->>H2: gather_facts (setup module)
+  par forks in parallel
+    CTL->>H1: run tasks over SSH, module in Python
+    CTL->>H2: run tasks over SSH, module in Python
+  end
+  H1-->>CTL: ok / changed / failed
+  H2-->>CTL: ok / changed / failed
+  CTL->>H1: run notified handlers at end of play
+  CTL->>H2: run notified handlers at end of play
+```
+
 ---
 
 ## Project structure
@@ -414,6 +434,23 @@ server {
 
 > **Pitfall #5:** handlers do **not** run in `--check`. Do not use `--check` to
 > confirm a service has restarted — verify separately (`systemctl is-active`, check the port).
+
+```mermaid
+sequenceDiagram
+  participant P as Play
+  participant T1 as Task: template nginx-site.conf.j2
+  participant T2 as Task: template app.service.j2
+  participant H as Handler: Reload nginx
+
+  P->>T1: run task
+  T1->>T1: config identical, status ok, no notify
+  P->>T2: run task
+  T2->>T2: config changed, status changed
+  T2-->>H: notify Reload nginx
+  T2-->>H: second notify, handled once
+  P->>H: end of play, run handler once
+  H->>H: systemd reload nginx
+```
 
 ---
 

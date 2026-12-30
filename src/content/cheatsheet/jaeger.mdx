@@ -50,6 +50,16 @@ Trace (1 request end-to-end)
 └── Span  payment        (35.0ms)
 ```
 
+```mermaid
+flowchart LR
+  TRACE["Trace 4bf92f35... (32 hex)"] --> GW["Span gateway SERVER (root)"]
+  GW --> AUTH["Span auth CLIENT (1.1ms)"]
+  GW --> ORDER["Span order-db CLIENT (12.4ms)"]
+  GW --> KAFKA["Span kafka-pub PRODUCER (0.8ms)"]
+  GW --> PAY["Span payment SERVER (35.0ms)"]
+  ORDER -.->|slowest child, look here first| NOTE["parent span id links each child to its parent"]
+```
+
 | Concept | Meaning |
 | :--- | :--- |
 | Trace | one logical operation across services, wrapped in a **trace id** (32 hex) |
@@ -285,6 +295,21 @@ curl -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" \
 // context from the HTTP header → the new span becomes a child
 ```
 
+```mermaid
+sequenceDiagram
+  participant A as Service A (gateway)
+  participant B as Service B (order)
+  participant DB as order-db
+
+  A->>A: start root span, trace-id 4bf92f35..., span-id 00f067aa...
+  A->>B: HTTP + traceparent 00-4bf92f35...-00f067aa...-01
+  B->>B: parse traceparent, create child span with parent 00f067aa...
+  B->>DB: SQL + traceparent 00-4bf92f35...-<B span-id>-01
+  DB-->>B: result
+  B-->>A: response
+  A->>A: close root span, export span to collector
+```
+
 | Rule | Reason |
 | :--- | :--- |
 | Trace context **must** travel over the network | without it, traces break at service boundaries |
@@ -329,6 +354,19 @@ processors:
 > **Pitfall:** using head sampling `always_on` in production = **all traffic** lands in
 > storage → costs explode. Minimum: `parentbased_traceidratio` 0.01–0.1, or tail
 > sampling in the collector.
+
+```mermaid
+flowchart TD
+  REQ["New root span in SDK"] --> HEAD["Head decision at span start"]
+  HEAD -->|parentbased_traceidratio| SAMPLE["Sampled: trace-id ratio 10% or follow parent flag"]
+  HEAD -->|not sampled| DROP["Not recorded, only trace flags forwarded"]
+  SAMPLE --> EXPORT["Export to OTel Collector"]
+  EXPORT --> TAIL["Tail sampling: decision_wait 10s, all spans of trace arrive"]
+  TAIL -->|status ERROR| KEEP1["Keep full trace"]
+  TAIL -->|latency over 1000ms| KEEP1
+  TAIL -->|probabilistic 5%| KEEP2["Keep 5% of successes"]
+  TAIL -->|no policy matches| DROP2["Drop trace"]
+```
 
 ---
 

@@ -65,6 +65,20 @@ targets ──scrape──▶ Prometheus (TSDB) ──query──▶ Grafana
                         └──federation──▶ Prometheus (other cluster)
 ```
 
+```mermaid
+flowchart LR
+  T["Targets: /metrics endpoints, node exporter, pods"] -->|scrape_interval, pull| P["Prometheus server"]
+  SD["Service discovery: Kubernetes SD"] --> P
+  RL["Relabeling: keep and drop labels"] --> P
+  P --> TSDB["TSDB: chunks and index, retention 15d"]
+  TSDB -->|PromQL query| GRAF["Grafana"]
+  TSDB -->|evaluate rule every evaluation_interval| RULE["Alert rule"]
+  RULE -->|firing: pending to firing after for| AM["Alertmanager"]
+  AM -->|group, inhibit, silence| SLACK["Slack / PagerDuty / email"]
+  TSDB -->|remote_write| REMOTE["Mimir / Thanos / VictoriaMetrics"]
+  TSDB -->|federation| OTHER["Prometheus in another cluster"]
+```
+
 ---
 
 ## Metric types & naming

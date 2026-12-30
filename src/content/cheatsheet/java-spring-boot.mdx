@@ -1,11 +1,11 @@
 ---
-title: "Spring Boot 3.5 — Cheat Sheet (Full Feature)"
-description: "Complete Spring Boot 3.5.6 cheat sheet: auto-configuration, DI, configuration, web MVC, validation, JPA + transactions, caching, security, HTTP client, Kafka/RabbitMQ messaging, async & scheduling, Resilience4j, Actuator, observability, testing, virtual threads, native image, build & deploy."
+title: "Spring Boot 4.2 — Cheat Sheet (Full Feature)"
+description: "Complete Spring Boot 4.2.1 cheat sheet: auto-configuration, DI, configuration, web MVC, validation, JPA + transactions, caching, security, HTTP client, Kafka/RabbitMQ messaging, async & scheduling, Resilience4j, Actuator, observability, testing, virtual threads, native image, build & deploy."
 date: "2026-10-21"
 created_at: "2026-10-21"
-updated_at: "2026-10-21"
+updated_at: "2026-12-30"
 status: "verified"
-version: "Spring Boot 3.5.6 · Spring Framework 6.2 · Security 6.5"
+version: "Spring Boot 4.2.1 · Spring Framework 7.1 · Security 7.2 · Java 17+"
 order: 1
 tags:
   - java
@@ -17,11 +17,12 @@ tags:
   - backend
 ---
 
-# Spring Boot 3.5 — Cheat Sheet (Full Feature)
+# Spring Boot 4.2 — Cheat Sheet (Full Feature)
 
-> Target: **Spring Boot 3.5.6** (Spring Framework 6.2, Spring Security 6.5, Spring Data 2025.0.0,
-> Spring Cloud 2025.0.0, Flyway 11.7, Micrometer 1.15, Kafka 3.9, JUnit 5.12, Mockito 5.17,
-> Testcontainers 1.21). Used in E-Commerce, POS, and Payment Gateway.
+> Target: **Spring Boot 4.2.1** (Spring Framework 7.1.1, Spring Security 7.2.1, Spring Data 2026.1.1,
+> Hibernate 7.4, Jackson 3.1, Kafka 4.4, Flyway 12.11, Micrometer 1.18, JUnit 6.1, Mockito 5.24,
+> Testcontainers 2.0). Requires Java 17+; Java 25 is recommended. Used in E-Commerce, POS, and
+> Payment Gateway.
 >
 > **Java language material (records, sealed, pattern matching, virtual threads as a language
 > feature, Stream, Optional, boxing) lives in a separate sheet: `languages/java-stdlib`.** This sheet
@@ -29,6 +30,7 @@ tags:
 
 **What's in this sheet**
 
+- What changed in Spring Boot 4.x
 - Spring Boot mental model
 - `@SpringBootApplication` & structure
 - Auto-configuration
@@ -55,6 +57,21 @@ tags:
 - Build, run & deploy
 - Most frequently used configuration
 - Pitfalls (must read)
+
+---
+
+## What changed in Spring Boot 4.x (vs 3.5)
+
+| Area | Change | Action |
+| :--- | :--- | :--- |
+| Baseline | Java 17+ (Java 25 recommended), Jakarta EE 11 / Servlet 6.1, Spring Framework 7.x | Upgrade the compiler and the container |
+| Jackson | Jackson 3 is the default: package `tools.jackson`, `JsonMapper` bean, annotations stay `com.fasterxml.jackson.annotation` | Replace `com.fasterxml.jackson.databind` imports; override with a `JsonMapper` bean, not `ObjectMapper` |
+| Starters | One starter per technology, for example `spring-boot-starter-webmvc`, `spring-boot-starter-kafka`, `spring-boot-starter-restclient` | Check the new starter names when migrating |
+| Removed | Undertow support, Pulsar Reactive, Spring Session Hazelcast and MongoDB, `@MockBean` and `@SpyBean` | Use Tomcat or Jetty, `@MockitoBean` and `@MockitoSpyBean` |
+| HTTP clients | `RestTemplate` and `TestRestTemplate` are deprecated in 4.2 in favor of `RestClient` and `RestTestClient` | New code uses `RestClient` and `@HttpExchange` interfaces |
+| New in 4.0 | HTTP Service Clients auto-config, API Versioning, `RestTestClient`, `spring-boot-starter-opentelemetry`, `JmsClient` | Use the starter and properties instead of manual config |
+| New in 4.1 | Spring gRPC support (Netty or Servlet over HTTP/2), multiple `TaskDecorator` beans, configurable Jackson `JsonMapper` properties | Use `spring-grpc` 1.1 with Spring Boot 4.1+ |
+| New in 4.2 | AMQP 1.0 support (`spring-boot-starter-amqp`), properties migrator fail support, default Buildpacks builder `paketobuildpacks/ubuntu-resolute-builder` | Review RabbitMQ dependencies before upgrading |
 
 ---
 
@@ -162,13 +179,28 @@ com.sanedge.order.config.CacheAutoConfiguration
 | `@ConditionalOnClass` | only active if the class is present → **`NoClassDefFoundError` protection** |
 | `@ConditionalOnMissingBean` | only active if the bean doesn't exist yet → **user override point** |
 | `@ConditionalOnProperty` | based on property |
-| `@ConditionalOnBooleanProperty` | (3.5) boolean version of `@ConditionalOnProperty` |
+| `@ConditionalOnBooleanProperty` | (3.5+) boolean version of `@ConditionalOnProperty` |
 | `@ConditionalOnBean` | only if a specific bean exists |
 | `@AutoConfigureBefore/After` | ordering |
 
 > **Pitfall:** `@ConditionalOnMissingBean` **may only be used in auto-configuration**,
 > not in your own `@Configuration` — bean evaluation order is not guaranteed and the result
 > can change with scan order. This is why Spring Boot separates `@AutoConfiguration`.
+
+```mermaid
+flowchart TD
+  MAIN["SpringApplication.run"] --> APP["@SpringBootApplication"]
+  APP --> SCAN["@ComponentScan: scan user packages"]
+  APP --> ENABLE["@EnableAutoConfiguration"]
+  ENABLE --> IMPORTS["read AutoConfiguration.imports files"]
+  IMPORTS --> SORT["sort by @AutoConfigureBefore / @AutoConfigureAfter"]
+  SORT --> COND["evaluate conditions per auto-configuration class"]
+  COND -->|ConditionalOnClass fails| SKIP["skip class"]
+  COND -->|ConditionalOnMissingBean fails| SKIP2["skip bean, user bean wins"]
+  COND -->|all conditions match| BEAN["register @Bean, for example RedisTemplate"]
+  SCAN --> USER["user beans registered first"]
+  USER --> COND
+```
 
 ---
 
@@ -326,14 +358,14 @@ spring:
     import:
       - optional:classpath:common-defaults.yaml
       - optional:file:./config/local.yaml
-      - env:MY_CONFIGURATION            # (3.5) load many properties from 1 env var
+      - env:MY_CONFIGURATION            # (3.5+) load many properties from 1 env var
 ```
 
 | Precedence | Order |
 | :--- | :--- |
 | Highest | CLI arguments → `SPRING_APPLICATION_JSON` → `SPRING_APPLICATION_JSON` env → env vars → profile-specific → `application.yaml` → defaults |
 
-> **Pitfall (3.5):** boolean `.enabled` properties **must** be `true`/`false` — other values
+> **Pitfall (3.5+):** boolean `.enabled` properties **must** be `true`/`false` — other values
 > (`yes`, `1`, `on`) are no longer treated as `true` and **do not** raise an error, they just
 > stay inactive. This is the pitfall that silently disables features.
 
@@ -381,7 +413,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     }
 }
 
-// (3.5) register a filter via annotation
+// (3.5+) register a filter via annotation
 @Configuration(proxyBeanMethods = false)
 class WebConfig {
     @Bean
@@ -395,11 +427,37 @@ class WebConfig {
 | `@RestController` | `@Controller` + `@ResponseBody` (JSON automatically) |
 | `@ResponseBody` |Serializes JSON, `@RequestBody` deserializes |
 | `ResponseEntity` | controls status + headers + body |
-| `ProblemDetail` | RFC 9457 error format (built into Spring 6) |
+| `ProblemDetail` | RFC 9457 error format (built into Spring Framework 6 and 7) |
 | `@ControllerAdvice` | global error handler (not per controller) |
 | Servlet filter | runs **before** the DispatcherServlet |
 | `HandlerInterceptor` | runs **after** the handler, pre/post |
 | `@RestControllerAdvice` | advice + `@ResponseBody` combined |
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant F as Filter chain (OncePerRequestFilter)
+  participant DS as DispatcherServlet
+  participant HM as HandlerMapping
+  participant CT as Controller + @Valid
+  participant SVC as Service + @Transactional
+  participant DB as Repository / JPA
+
+  C->>F: HTTP request
+  F->>F: CorrelationIdFilter puts requestId in MDC
+  F->>DS: chain.doFilter
+  DS->>HM: find handler for /api/orders
+  HM-->>DS: OrderController.get
+  DS->>CT: bind @PathVariable, @RequestBody, validate
+  CT->>SVC: service.find(id)
+  SVC->>DB: findById(id)
+  DB-->>SVC: entity
+  SVC-->>CT: DTO
+  CT-->>DS: OrderResponse + status 200
+  DS-->>F: response
+  F-->>C: response + X-Request-Id
+  Note over DS,CT: exception goes to @RestControllerAdvice, returns ProblemDetail
+```
 
 ```java
 @RestControllerAdvice
@@ -426,7 +484,7 @@ public class GlobalExceptionHandler {
 spring:
   mvc:
     contentnegotiation:
-      default-content-types: application/json   # (3.5) default content type
+      default-content-types: application/json   # (3.5+) default content type
 ```
 
 ---
@@ -722,7 +780,7 @@ public class OrderJooqRepository {
 | jOOQ | complex SQL with type-safety from the DDL |
 | R2DBC | reactive web; **do not mix** with JPA |
 
-> **Pitfall:** mixing `spring-boot-starter-web` (Tomcat/MVC) and
+> **Pitfall:** mixing `spring-boot-starter-webmvc` (Tomcat/MVC) and
 > `spring-boot-starter-webflux` (Netty/reactive) → the app starts but the **stack is
 > non-deterministic**. Pick one.
 
@@ -865,7 +923,7 @@ spring:
 ## HTTP client
 
 ```java
-// RestClient (Spring 6.1+, the new default)
+// RestClient (Spring Framework 6.1+, the default choice in Boot 4.x)
 @Service
 public class UserClient {
 
@@ -896,13 +954,22 @@ public class UserClient {
 ```
 
 ```java
-// HTTP Interface client (@HttpServiceClient) — declarative, Feign-like but native
-@HttpServiceClient("/api/users")
+// HTTP Service Client (Spring Boot 4.0+) — declarative interface, auto-configured
+@HttpExchange(url = "http://user-service")
 public interface UserHttpService {
 
-    @GetExchange("/{id}")
+    @GetExchange("/api/users/{id}")
     UserResponse findById(@PathVariable Long id);
 }
+```
+
+```yaml
+# optional per-client overrides for the interface above
+spring:
+  http:
+    serviceclient:
+      user-http-service:
+        base-url: http://user-service
 ```
 
 ```java
@@ -923,13 +990,14 @@ public class ReactiveUserClient {
 
 | Client | Stack | Note |
 | :--- | :--- | :--- |
-| `RestClient` | blocking (servlet) | **default in Spring Boot 3.2+** |
-| `RestTemplate` | blocking | still used, legacy |
+| `RestClient` | blocking (servlet) | **default choice** since Spring Boot 3.2 |
+| `RestTemplate` | blocking | deprecated in 4.2, migrate to `RestClient` |
 | `WebClient` | reactive | for the WebFlux stack |
-| `@HttpServiceClient` | blocking | declarative, native Spring |
+| `@HttpExchange` interface | blocking | HTTP Service Client, auto-configured in 4.0+ |
 
 > **Pitfall:** `RestTemplate` without a timeout → requests hang forever. Set the timeout
-> on the `ClientHttpRequestFactory` (not on the `RestTemplate`).
+> on the `ClientHttpRequestFactory` (not on the `RestTemplate`). New code should use
+> `RestClient`, because `RestTemplate` is deprecated for removal in Spring Framework 7.1.
 
 ---
 
@@ -966,7 +1034,7 @@ spring:
       enable-auto-commit: false
       max-poll-records: 100
       properties:
-        max.poll.interval.ms: 300000      # (3.5) explicit property
+        max.poll.interval.ms: 300000      # (3.5+) explicit property
         spring.json.trusted.packages: "com.sanedge.*"
     producer:
       acks: all
@@ -1117,12 +1185,12 @@ spring:
         pool:
           size: 2
         thread-name-prefix: sched-
-    # (3.5) force the auto-configured executor even if a custom Executor bean exists
+    # (3.5+) force the auto-configured executor even if a custom Executor bean exists
     # mode: force
 ```
 
-> **Pitfall:** `@Async` without an executor name uses `applicationTaskExecutor` (in 3.5 the
-> name `taskExecutor` is **removed**). Also, `@Async` on a private method / self-invocation
+> **Pitfall:** `@Async` without an executor name uses `applicationTaskExecutor` (the old
+> `taskExecutor` name is **removed**). Also, `@Async` on a private method / self-invocation
 > → **does not run** (proxy). Exceptions in `@Async` are lost if the return type is `void` →
 > use `CompletableFuture` or an `AsyncUncaughtExceptionHandler`.
 
@@ -1215,7 +1283,7 @@ management:
         liveness:
           include: livenessState
     heapdump:
-      access: none            # (3.5) already none by default
+      access: none            # (3.5+) already none by default
   metrics:
     tags:
       application: ${spring.application.name}
@@ -1226,7 +1294,7 @@ management:
     metrics:
       export:
         pushgateway:
-          address: pushgateway:9091     # (3.5) new property (new pushgateway client)
+          address: pushgateway:9091     # (3.5+) new property (new pushgateway client)
   tracing:
     sampling:
       probability: 1.0
@@ -1273,8 +1341,8 @@ public class PaymentMetrics {
 | `/actuator/info` | build info |
 | `/actuator/loggers` | change log levels at runtime |
 | `/actuator/env` | **do not** expose publicly |
-| `/actuator/heapdump` | (3.5) default `access: none` — must be enabled explicitly |
-| `/actuator/quartz/jobs/{group}/{name}` | (3.5) trigger a Quartz job via POST |
+| `/actuator/heapdump` | (3.5+) default `access: none` — must be enabled explicitly |
+| `/actuator/quartz/jobs/{group}/{name}` | (3.5+) trigger a Quartz job via POST |
 
 ---
 
@@ -1287,7 +1355,7 @@ logging:
     com.sanedge: DEBUG
   structured:
     format:
-      console: ecs            # ecs | gelf | logstash | logback (3.5: nested ECS)
+      console: ecs            # ecs | gelf | logstash | logback (3.5+: nested ECS)
     json:
       stacktrace:
         max-length: 2048
@@ -1323,7 +1391,8 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
 | Micrometer Tracing | span & trace id, bridge to OTel/Zipkin |
 | MDC | stores context (request id, user id) per thread |
 | Structured logging | JSON logs (ECS/GELF/Logstash) → easy to parse in Loki |
-| `management.observations.*` | (3.5) new property name (replaces the deprecated `micrometer.observations.*`) |
+| `management.observations.*` | (3.5+) new property name (replaces the deprecated `micrometer.observations.*`) |
+| `spring-boot-starter-opentelemetry` | (4.0+) auto-configures the OTel SDK and OTLP export for metrics and traces |
 
 ---
 
@@ -1347,7 +1416,7 @@ class OrderServiceTest {
 @WebMvcTest(OrderController.class)
 class OrderControllerTest {
     @Autowired MockMvc mvc;
-    @MockitoBean OrderCommandService command;      // @MockBean is deprecated in 3.4+
+    @MockitoBean OrderCommandService command;      // @MockBean is removed in 4.0
 
     @Test
     void returns400() throws Exception {
@@ -1361,16 +1430,16 @@ class OrderControllerTest {
 @Testcontainers
 class OrderRepositoryTest {
     @Container @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine");
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine");
 
     @Autowired OrderRepository repository;
 }
 
-// 4. Full integration
+// 4. Full integration — RestTestClient (4.0+), TestRestTemplate is deprecated in 4.2
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
 class OrderIntegrationTest {
-    @LocalServerPort int port;
-    @Autowired TestRestTemplate rest;
+    @Autowired RestTestClient rest;
 }
 
 // 5. Auto-configuration test
@@ -1401,7 +1470,7 @@ class CacheAutoConfigurationTest {
 class OrderIT {
     @Container
     @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine")
             .withInitScript("db/init.sql");
 }
 ```
@@ -1411,11 +1480,12 @@ class OrderIT {
 | Slice tests, not `@SpringBootTest` for everything | far faster |
 | `@ServiceConnection` | the container automatically becomes a bean (manual `@DynamicPropertySource` is deprecated) |
 | `disabledWithoutDocker = true` | tests don't fail on CI without Docker |
-| `@MockitoBean` | replaces `@MockBean` (deprecated in 3.4+) |
+| `@MockitoBean` | replaces `@MockBean`, which is removed in 4.0 |
+| `RestTestClient` | replaces `TestRestTemplate`, which is deprecated in 4.2 |
 | `ApplicationContextRunner` | test auto-configuration without a full context |
 | Focus on the **contract** | assert behavior, not implementation |
 
-> **Pitfall:** `spring.test.print-condition-evaluation-report=false` (3.5) to use a
+> **Pitfall:** set `spring.test.print-condition-evaluation-report=false` to use a
 > quiet context runner — otherwise the condition report floods the test output.
 
 ---
@@ -1454,12 +1524,12 @@ server:
 | `server.shutdown: graceful` | graceful shutdown + `terminationGracePeriodSeconds` |
 | `spring.main.lazy-initialization` | fast startup, but errors show up on the first request |
 | CDS / AOT | `spring-boot:run -Dspring-boot.run.jvmArguments="-XX:ArchiveClassesAtExit=app.jsa"` |
-| Undertow vs Tomcat | Undertow is lighter on I/O; Tomcat is feature-complete |
+| Tomcat vs Jetty | Tomcat is the default; Undertow support is removed in 4.0 |
 | HTTP/2 | requires TLS + h2, check client support |
 | Batch insert | `hibernate.order_inserts/updates` + `jdbc.batch_size` |
 
 ```java
-// (3.5) virtual thread metrics are automatic if micrometer-java21 is on the classpath
+// virtual thread metrics are automatic if micrometer-java21 is on the classpath
 // TaskExecutor for virtual threads
 @Bean
 TaskExecutor virtualExecutor() {
@@ -1479,7 +1549,7 @@ TaskExecutor virtualExecutor() {
 <parent>
   <groupId>org.springframework.boot</groupId>
   <artifactId>spring-boot-starter-parent</artifactId>
-  <version>3.5.6</version>
+  <version>4.2.1</version>
 </parent>
 
 <build>
@@ -1525,9 +1595,12 @@ spring:
 | `build-image` | OCI image (uses the built-in builder / Buildpacks) |
 | `-Pnative` | native executable (starts in ~10 ms, requires GraalVM) |
 
-> **Pitfall (3.5):** the default Cloud Native Buildpacks builder has changed to
-> `paketobuildpacks/builder-noble-java-tiny` → the image **has no shell**. If you need a
-> shell for debugging, choose the run image `paketobuildpacks/ubuntu-noble-run-base`.
+> **Pitfall (4.2):** the default Cloud Native Buildpacks builder is now
+> `paketobuildpacks/ubuntu-resolute-builder` (Ubuntu 26.04). With no `builder` configured,
+> the run image defaults to `paketobuildpacks/ubuntu-resolute-run-tiny:latest`, which **has no
+> shell**. Configure a `builder` (the metadata run image includes a shell) or set the run image
+> explicitly when you need `kubectl exec`. Spring Cloud Bindings is not compatible with 4.2:
+> set `BP_SPRING_CLOUD_BINDINGS_DISABLED=true` if the buildpack adds it.
 
 ---
 
@@ -1613,9 +1686,11 @@ resilience4j:
 | N+1 query | 1 + N queries per list | `@EntityGraph`, `join fetch`, projection |
 | `@Autowired` field | `null` in unit tests | Constructor injection |
 | 2 beans of the same type | `NoUniqueBeanDefinitionException` | `@Qualifier` / `@Primary` |
-| `@MockBean` | Deprecation warning | `@MockitoBean` |
+| `@MockBean` / `@SpyBean` | Compile error (removed in 4.0) | `@MockitoBean` / `@MockitoSpyBean` |
+| Jackson 2 import `com.fasterxml.jackson.databind` | Wrong class or missing bean in 4.x | Use `tools.jackson.*` with Jackson 3 |
+| `RestTemplate` / `TestRestTemplate` | Deprecation warning (4.2) | `RestClient` / `RestTestClient` |
 | `@ConditionalOnMissingBean` in `@Configuration` | Non-deterministic behavior | Only in auto-configuration |
-| `.enabled=yes` | Feature silently disabled (3.5: must be `true`/`false`) | Use `true`/`false` |
+| `.enabled=yes` | Feature silently disabled (3.5+: must be `true`/`false`) | Use `true`/`false` |
 | `ddl-auto: update` | Schema changes silently | `validate` + Flyway |
 | BigDecimal `equals` | `1.0` != `1.00` | `compareTo() == 0` |
 | `EnumType.ORDINAL` | Reordering the enum corrupts old data | `EnumType.STRING` |
@@ -1630,6 +1705,6 @@ resilience4j:
 | Mixing MVC + WebFlux | Non-deterministic stack | Pick one |
 | `spring.threads.virtual.enabled` + `synchronized` | Carrier thread blocked | `ReentrantLock` |
 | Pool size raised along with virtual threads | DB overwhelmed | Keep the pool capped |
-| Buildpack image without a shell | `kubectl exec` fails | Use a run image with a shell |
+| Buildpack tiny run image without a shell | `kubectl exec` fails | Set `builder` or a run image with a shell |
 | `management.endpoint.env` exposed publicly | Secrets leak | Restrict exposure + authorization |
 

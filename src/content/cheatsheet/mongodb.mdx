@@ -162,6 +162,26 @@ db.createCollection("orders", {
 | Aggregation pipeline | query framework: array of stages, output becomes new documents |
 | BSON | binary JSON: supports Date, Decimal128, ObjectId, Array |
 
+```mermaid
+sequenceDiagram
+  participant APP as Application driver
+  participant P as Primary
+  participant S1 as Secondary 1
+  participant S2 as Secondary 2
+
+  P->>S1: heartbeat, default heartBeatFrequencyMS 10s
+  S1-->>P: ok, optime advances
+  S2-->>P: ok, optime advances
+  Note over P: Primary crashes or loses the majority
+  APP->>P: write fails with NotWritablePrimary
+  S1->>S1: election, highest optime and priority wins
+  S2->>S1: vote for Secondary 1
+  S1->>S1: becomes Primary after a majority vote
+  APP->>S1: driver discovers new primary, retries the retryable write once
+  Note over S1,S2: w=majority writes survive the election, w=1 writes may roll back
+  Note over APP: RetryWrites=true retries network errors, not write errors like duplicate key
+```
+
 ---
 
 ## Modelling: embed vs reference
@@ -390,6 +410,21 @@ db.orders.dropIndex("merchantId_1_status_1_createdAt_-1");
 
 ## Aggregation pipeline
 
+```mermaid
+flowchart LR
+  IN[("Collection orders")] --> MATCH["$match status=PAID and createdAt range: uses the index"]
+  MATCH --> LOOKUP["$lookup merchants by localField / foreignField"]
+  LOOKUP --> UNWIND["$unwind items or merchant: multiply documents"]
+  UNWIND --> GROUP["$group by merchant: $sum and $avg, 100 MB memory limit"]
+  GROUP --> SORT["$sort revenue desc"]
+  SORT --> LIMIT["$limit 20"]
+  LIMIT --> OUT["Result cursor"]
+  GROUP -.->|too large without allowDiskUse| ERR["Error: exceeded memory limit"]
+  MATCH -.->|reduce documents first, index $match and $sort fields| PERF["Less work through the pipeline"]
+  FACET["$facet: run several sub-pipelines on the same input"] -.-> GROUP
+  MERGE["$merge or $out: write the result into a collection"] -.-> OUT
+```
+
 ```js
 // lookup: join across collections
 db.orders.aggregate([
@@ -468,6 +503,30 @@ db.orders.aggregate([
 ---
 
 ## Transactions
+
+```mermaid
+sequenceDiagram
+  participant APP as Application
+  participant SS as Session + snapshot
+  participant P as Primary
+  participant S1 as Secondary, majority
+
+  APP->>SS: startSession, startTransaction with readConcern snapshot
+  SS->>P: updateOne accounts with session, document write conflict lock
+  P->>S1: replicate oplog entry for the operation
+  APP->>SS: insertOne orders with the same session
+  SS->>P: operation in the same transaction
+  APP->>SS: commitTransaction
+  SS->>P: commit, wait for the majority commit point
+  P->>S1: replicate commit decision
+  S1-->>P: majority ack
+  P-->>APP: commit acknowledged
+  alt TransientTransactionError or write conflict
+    APP->>SS: abortTransaction, retry the whole transaction
+  else UnknownTransactionCommitResult
+    APP->>SS: retry commitTransaction only
+  end
+```
 
 ```js
 // multi-document transaction — requires a replica set
@@ -574,9 +633,47 @@ db.orders.find({}).readPreference("secondaryPreferred", { maxStalenessSeconds: 9
 > **Pitfall:** `w:1` + a dead pod = permanently lost data. For financially
 > critical data, `w:"majority"` is not optional.
 
+```mermaid
+sequenceDiagram
+  participant APP as Application
+  participant PRI as Primary
+  participant S1 as Secondary 1
+  participant S2 as Secondary 2
+  participant J as Journal + oplog
+
+  APP->>PRI: insertOne with writeConcern w=majority, j=true, wtimeout=5000
+  PRI->>J: write to journal and add an oplog entry
+  PRI->>S1: replicate the oplog entry
+  PRI->>S2: replicate the oplog entry
+  S1-->>PRI: ack applied to journal
+  S2-->>PRI: ack applied to journal
+  PRI-->>APP: write acknowledged by majority
+  Note over PRI,S2: w=1 returns before replication, data can be lost on failover
+  Note over PRI: wtimeout reached: the write may still land, the client gets an error
+  APP->>S1: find with readPreference secondaryPreferred, readConcern majority
+  S1-->>APP: waits until the local majority commit point includes the write
+  Note over S1: readConcern local = latest data on this node, may be stale or rolled back
+  Note over S1: readPreference secondary with maxStalenessSeconds=90 avoids very stale reads
+```
+
 ---
 
 ## Change streams
+
+```mermaid
+flowchart LR
+  APP["App write on primary"] --> OPLOG["Oplog entry: ts, op, ns, documentKey, updateDescription"]
+  OPLOG --> REPL["Replicate to secondaries"]
+  REPL --> RESUME["Majority commit point, resume token from _id"]
+  CS["Client: db.orders.watch pipeline, fullDocument updateLookup"] --> CURSOR["Change stream cursor, reads oplog with $match"]
+  FILTER["Pipeline $match: operationType insert, update, delete"] --> CURSOR
+  RESUME --> CURSOR
+  CURSOR -->|event: operationType, fullDocument, updateDescription| OUTBOX["Consumer: outbox, Kafka, cache invalidation"]
+  OUTBOX --> SAVE["Persist resume token in durable storage"]
+  SAVE -->|after restart, resumeAfter token| CURSOR
+  SAVE -->|token too old, oplog window passed or invalidate event| ERR["Cannot resume, full resync needed"]
+  PRE["Pre-image enabled on the collection"] -.->|old document on update or delete| CURSOR
+```
 
 ```js
 // watch changes on a collection

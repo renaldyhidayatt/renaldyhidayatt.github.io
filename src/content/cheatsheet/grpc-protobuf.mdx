@@ -287,6 +287,24 @@ if errors.Is(err, context.DeadlineExceeded) {
 An interceptor is the cheapest place for things that cross all RPCs: logging, tracing, auth,
 metrics. Put them in the **server** for observability, in the **client** for retry/auth.
 
+```mermaid
+sequenceDiagram
+  participant CL as Client
+  participant CI as Client interceptors (retry, auth)
+  participant S as Server
+  participant SI as Server interceptors (logging, metrics)
+  participant SVC as Service impl
+
+  CL->>CI: call stub method
+  CI->>S: HTTP/2 request + metadata
+  S->>SI: interceptCall, metadata headers
+  SI->>SVC: startCall
+  SVC-->>SI: response message
+  SI-->>S: onComplete, status + duration logged
+  S-->>CI: response + status + trailers
+  CI-->>CL: result, or retry on UNAVAILABLE
+```
+
 ```java
 // Server interceptor — logging + trace propagation
 public class LoggingInterceptor implements ServerInterceptor {
@@ -369,6 +387,34 @@ func (s *OrderServer) WatchOrders(req *orderv1.WatchOrdersRequest, srv orderv1.O
 | Server streaming | 1 → N | order notifications, live updates, log tailing |
 | Client streaming | N → 1 | bulk upload, batch insert |
 | Bidi | N ↔ N | chat, two-way sync, interactive |
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+
+  Note over C,S: Unary: 1 request, 1 response
+  C->>S: GetOrder(OrderRequest)
+  S-->>C: OrderResponse + status OK
+
+  Note over C,S: Server streaming: 1 request, N messages
+  C->>S: WatchOrders(WatchOrdersRequest)
+  S-->>C: stream Order 1 (onNext)
+  S-->>C: stream Order 2 (onNext)
+  S-->>C: onCompleted + status OK
+
+  Note over C,S: Client streaming: N messages, 1 response
+  C->>S: stream OrderItem 1
+  C->>S: stream OrderItem 2
+  C->>S: half close
+  S-->>C: ImportSummaryResponse
+
+  Note over C,S: Bidi: both sides stream at the same time
+  C->>S: stream message
+  S-->>C: stream message
+  C->>S: stream message
+  S-->>C: onCompleted
+```
 
 > **Pitfall:** streaming opens a **long-lived** connection. In Envoy/Nginx you need a sufficient
 > `grpc_http2_max_duration`, and each stream holds 1 goroutine/thread. If thousands of order

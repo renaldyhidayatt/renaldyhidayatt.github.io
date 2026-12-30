@@ -54,6 +54,18 @@ code (.tf) ──> init ──> plan ──> apply ──> state ──> remote
                └── download providers & modules, write lock file
 ```
 
+```mermaid
+flowchart LR
+  CODE["Configuration .tf"] --> INIT["terraform init"]
+  INIT -->|download providers and modules, write lock file| PLAN["terraform plan"]
+  PLAN -->|update state from real API| STATE["terraform.tfstate"]
+  PLAN -->|diff: code vs state vs reality| APPLY["terraform apply"]
+  APPLY -->|provider calls cloud API| REAL["Real resources"]
+  APPLY -->|write result| STATE
+  STATE -->|remote backend| REMOTE["S3 / GCS / Terraform Cloud"]
+  REAL -->|refresh| PLAN
+```
+
 | Concept | Meaning |
 | :--- | :--- |
 | **Configuration** | the `.tf`/`.tf.json` files you write |
@@ -391,6 +403,15 @@ resource "aws_instance" "app" {
 > **Pitfall #4:** a `data` source that references a resource in the same module may be read
 > **before** that resource is created on the first apply — resulting in an error or an empty value.
 > Don't mix `data` and `resource` for the same object within one root module.
+
+```mermaid
+flowchart TD
+  AMI["data aws_ami app: read at plan time"] --> INST["aws_instance app for_each local.apps"]
+  NET["module.network private_subnet_ids"] --> INST
+  SG["aws_security_group app"] --> INST
+  IAM["aws_iam_role_policy app"] -.->|explicit depends_on| INST
+  INST --> OUT["output instance_ids"]
+```
 
 ---
 

@@ -237,6 +237,24 @@ SET SESSION optimizer_trace = 'enabled=off';
 -- Extra: Using index (index-only) / Using filesort (needs a supporting index).
 ```
 
+```mermaid
+flowchart LR
+  Q["SELECT orders WHERE merchant_id=1 ORDER BY created_at DESC LIMIT 20"] --> OPT["Optimizer: statistics and cardinality from InnoDB"]
+  OPT --> ACCESS{"Access type chosen"}
+  ACCESS -->|no usable index| ALL["type=ALL, full table scan"]
+  ACCESS -->|lookup by primary key| EQ["type=const or eq_ref"]
+  ACCESS -->|range on composite index| RANGE["type=range on (merchant_id, created_at)"]
+  ACCESS -->|covering index has all columns| COVER["Extra: Using index, no row lookup"]
+  RANGE --> SORT{"ORDER BY matches the index"}
+  SORT -->|yes| NOSORT["no filesort"]
+  SORT -->|no| FS["Extra: Using filesort, sort in memory or disk"]
+  ALL --> OUT["EXPLAIN ANALYZE: actual rows, loops, time"]
+  COVER --> OUT
+  NOSORT --> OUT
+  FS --> OUT
+  OUT -.->|rows estimate far from actual| STAT["ANALYZE TABLE orders"]
+```
+
 ---
 
 ## Query optimization
@@ -275,6 +293,49 @@ WHERE TABLE_SCHEMA = 'pos_sales' AND TABLE_NAME = 'orders';
 ---
 
 ## Transactions & locking
+
+```mermaid
+sequenceDiagram
+  participant T1 as T1: UPDATE accounts id=1
+  participant T2 as T2: SELECT REPEATABLE READ
+  participant T3 as T3: SELECT READ COMMITTED
+  participant INN as InnoDB clustered index + undo log
+  participant PURGE as Purge thread
+
+  T1->>INN: BEGIN, UPDATE row id=1, X record lock on index record
+  INN->>INN: write undo log entry, write new value in clustered index
+  Note over INN: old version stays in undo log with trx_id of T1
+  T2->>INN: BEGIN, first SELECT builds read view
+  INN-->>T2: sees old version, T1 trx_id is still active
+  T3->>INN: BEGIN, SELECT builds a new read view per statement
+  INN-->>T3: sees old version
+  T1->>INN: COMMIT, record lock released
+  T2->>INN: SELECT again, same read view
+  INN-->>T2: still old version, repeatable read
+  T3->>INN: SELECT again, new read view
+  INN-->>T3: sees new value, non-repeatable read
+  PURGE->>INN: remove undo log when no read view still needs it
+  Note over T2,INN: a long T2 keeps an old read view, undo log grows and purge lags
+```
+
+```mermaid
+sequenceDiagram
+  participant S1 as Session 1
+  participant S2 as Session 2
+  participant INN as InnoDB lock manager
+  participant IDX as Jobs index on status
+
+  S1->>INN: BEGIN, SELECT * FROM jobs WHERE status='QUEUED' FOR UPDATE SKIP LOCKED
+  INN-->>S1: next-key lock granted on the matching index range
+  S2->>INN: BEGIN, same query with SKIP LOCKED
+  INN-->>S2: locked row skipped, takes the next free row
+  S2->>INN: UPDATE jobs SET status='RUNNING'
+  S1->>INN: UPDATE jobs SET status='RUNNING', COMMIT
+  INN-->>S2: lock granted if it waits on the same row
+  Note over S1,S2: FOR UPDATE NOWAIT returns ER_LOCK_NOWAIT instead of waiting
+  Note over S1,S2: deadlock detector picks one transaction and rolls it back with ERROR 1213
+  Note over INN: gap lock stops inserts of status='QUEUED' inside the locked range
+```
 
 ```sql
 -- MySQL default isolation is REPEATABLE READ (not READ COMMITTED)
@@ -392,6 +453,18 @@ CREATE TABLE shard_events (
 ) PARTITION BY KEY (user_id) PARTITIONS 4;
 ```
 
+```mermaid
+flowchart TD
+  Q["Query with WHERE created_at between 2026-12-01 and 2027-01-01"] --> PLAN["Optimizer sees the partition key in the predicate"]
+  PLAN --> PRUNE["Partition pruning: keep only p2026_12"]
+  PRUNE --> SCAN["Scan p2026_12 with its local indexes"]
+  SCAN --> RES["Result, partitions p2026_11 and pmax are not touched"]
+  DROP["ALTER TABLE events_ts DROP PARTITION p2026_11"] --> RET["Rows in that partition are deleted instantly"]
+  EXCH["EXCHANGE PARTITION p2026_12 WITH TABLE events_stage"] --> SWAP["Partition and staging table swap data without copying"]
+  REORG["REORGANIZE PARTITION pmax INTO p2027_02 and pmax"] --> SPLIT["Future dates no longer land in pmax"]
+  PLAN -.->|predicate has no partition key| FULL["No pruning: all partitions scanned"]
+```
+
 ---
 
 ## JSON
@@ -501,6 +574,36 @@ WHERE MATCH (name) AGAINST ('sepatu' IN BOOLEAN MODE);
 ---
 
 ## Replication & GTID
+
+```mermaid
+sequenceDiagram
+  participant APP as Application
+  participant PRI as Primary: binlog + GTID
+  participant DUMP as Primary: binlog dump thread
+  participant IO as Replica: IO thread
+  participant RELAY as Relay log
+  participant SQL as Replica: SQL thread
+  participant APP2 as Reader on replica
+
+  APP->>PRI: COMMIT, InnoDB and binlog two-phase commit
+  PRI->>PRI: write binlog event with GTID uuid:1-500
+  PRI->>PRI: sync_binlog=1 flushes binlog to disk
+  IO->>DUMP: COM_BINLOG_DUMP with GTID auto-position
+  DUMP->>PRI: read binlog events
+  DUMP-->>IO: send events in order
+  IO->>RELAY: write relay log, update connection status
+  SQL->>RELAY: read events
+  SQL->>SQL: apply transaction, skip GTID already in gtid_executed
+  SQL-->>PRI: applied GTID set advances, next dump position
+  Note over PRI,SQL: SHOW REPLICA STATUS shows Seconds_Behind_Source and Executed_Gtid_Set
+  alt semi-sync replication
+    PRI->>IO: wait for replica ACK before COMMIT returns
+    IO-->>PRI: relay log written ACK
+  else async replication
+    PRI-->>APP: COMMIT returns before replica applies
+  end
+  APP2->>SQL: read, may see stale data during replication lag
+```
 
 ```sql
 SHOW BINARY LOG STATUS;

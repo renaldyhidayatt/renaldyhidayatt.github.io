@@ -77,6 +77,25 @@ tags:
 | `application-controller` | sync + health check | horizontal (sharding by name) |
 | `redis` | cache, lock, state | required (not optional) |
 
+```mermaid
+flowchart LR
+  DEV["Developer"] -->|git push| GIT["Git repo: pos-k8s"]
+  subgraph ARGO["Namespace argocd"]
+    APPSET["ApplicationSet / App-of-Apps"] --> APP["Application: service-order"]
+    APP --> REPO["repo-server: clone + render"]
+    APP --> CTRL["application-controller: diff + sync + health"]
+    CTRL <--> REDIS["redis"]
+  end
+  subgraph CLUSTER["Target cluster"]
+    K8S["Deployment, Service, ConfigMap"]
+  end
+  GIT --> REPO
+  REPO -->|desired manifests| CTRL
+  CTRL -->|kubectl apply / SSA| K8S
+  K8S -->|live state| CTRL
+  CTRL -.->|selfHeal: revert manual edit| K8S
+```
+
 ---
 
 ## App-of-Apps
@@ -248,6 +267,30 @@ metadata:
 
 > Sync waves = order **between Applications** in App-of-Apps. The same wave runs
 > **in parallel** (not sequentially). If B needs A to finish → A must be in a lower wave.
+
+```mermaid
+sequenceDiagram
+  participant AC as Application controller
+  participant W0 as Wave 0: cert-manager
+  participant W1 as Wave 1: postgres, kafka
+  participant W2 as Wave 2: Flyway Job
+  participant W3 as Wave 3: order, payment
+  participant W4 as Wave 4: api-gateway, nginx
+  participant W5 as Wave 5: prometheus, grafana
+
+  AC->>W0: sync
+  W0-->>AC: Healthy
+  AC->>W1: sync (parallel within wave 1)
+  W1-->>AC: Healthy
+  AC->>W2: sync
+  W2-->>AC: Healthy
+  AC->>W3: sync
+  W3-->>AC: Healthy
+  AC->>W4: sync
+  W4-->>AC: Healthy
+  AC->>W5: sync
+  W5-->>AC: Healthy
+```
 
 ---
 

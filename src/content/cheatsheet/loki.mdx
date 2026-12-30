@@ -432,6 +432,21 @@ App → (OTLP/push) → Loki Distributor → Ingester (chunks) → Object Storag
                                     ↘ Querier  ↘ Ruler (alert/recording rules)
 ```
 
+```mermaid
+flowchart LR
+  subgraph AGENT["Log agent on node"]
+    SRC["Container / pod logs"] --> DISC["Alloy or Promtail: discovery + labels"]
+    DISC --> PIPE["loki.process: json, labels, static labels"]
+  end
+  PIPE -->|push /loki/api/v1/push| DIST["Distributor: validate labels, rate limit"]
+  DIST --> ING["Ingester: chunks in memory"]
+  ING -->|flush| STORE[("Object storage: chunks + index")]
+  QUERY["Grafana or logcli LogQL query"] --> Q["Querier: reads ingesters and store"]
+  Q -->|merge, dedup, filter| QUERY
+  RULER["Ruler: LogQL metric rule"] --> Q
+  RULER -->|Alert event| AM["Alertmanager / Grafana alerting"]
+```
+
 ```yaml
 compactor:
   working_directory: /loki/compactor

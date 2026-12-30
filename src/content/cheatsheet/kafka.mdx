@@ -51,6 +51,29 @@ producer ──▶ [ broker 0 (leader p1,p2) ] ──▶ [ broker 1 (follower) ]
              [ controller quorum: broker 0,1,2 ]   <- KRaft, without ZooKeeper
 ```
 
+```mermaid
+flowchart LR
+  P["Producer"] -->|key = order_id| T["Topic: order.payment.requested"]
+  subgraph TOPIC["Topic, 3 partitions, replication factor 2"]
+    P0["Partition 0 leader b0, follower b1"]
+    P1["Partition 1 leader b1, follower b2"]
+    P2["Partition 2 leader b2, follower b0"]
+  end
+  subgraph GROUP["Consumer group: payment-bridge"]
+    C1["Consumer 1"]
+    C2["Consumer 2"]
+  end
+  T --> P0
+  T --> P1
+  T --> P2
+  P0 -->|one partition, one owner| C1
+  P1 --> C1
+  P2 --> C2
+  C1 --> OFF["__consumer_offsets"]
+  C2 --> OFF
+  Q["KRaft controller quorum"] -.->|metadata and leader election| TOPIC
+```
+
 | Concept | Meaning |
 | :--- | :--- |
 | **Broker** | Kafka node; stores partitions |
@@ -375,6 +398,28 @@ func (h consumerGroupHandler) ConsumeClaim(sess sarama.ConsumerGroupSession, cla
 | **Static membership** | `group.instance.id` → a restart doesn't trigger a full rebalance |
 | **Cooperative sticky** | incremental rebalance, only the partitions that move are paused |
 | **`auto.offset.reset`** | `earliest` / `latest` — only used when no offset is stored |
+
+```mermaid
+sequenceDiagram
+  participant C1 as Consumer 1
+  participant C2 as Consumer 2
+  participant G as Group coordinator
+  participant T as Topic (p0, p1, p2)
+
+  C1->>G: JoinGroup (group.instance.id fixed)
+  C2->>G: JoinGroup
+  G->>T: assign p0, p1 to Consumer 1 and p2 to Consumer 2
+  G-->>C1: SyncGroup: assignment
+  G-->>C2: SyncGroup: assignment
+  loop every heartbeat.interval.ms
+    C1->>G: Heartbeat
+  end
+  Note over C2,G: Consumer 2 stops sending heartbeat or max.poll.interval.ms passes
+  G->>G: session.timeout.ms expires, remove Consumer 2
+  G->>T: revoke p2 from Consumer 2
+  G-->>C1: rebalance: CooperativeStickyAssignor moves only p2
+  C1->>T: poll p2 from last committed offset
+```
 
 ```bash
 # see who holds which partition & the lag

@@ -55,6 +55,23 @@ A09 Security Logging & Monitoring Failures
 A10 Server-Side Request Forgery     <- new (2021)
 ```
 
+```mermaid
+flowchart LR
+  CLIENT["Client, browser, API caller"] --> EDGE["Edge: CDN, WAF, TLS, HSTS, header, rate limit"]
+  subgraph APPZ["Application controls"]
+    AUTH["A07: authenticate, verify JWT, secure session"] --> AUTHZ["A01: authorize each object and function"]
+    AUTHZ --> INPUT["A03: validate and bind input"]
+    INPUT --> DESIGN["A04: business rules, quota, server-side price"]
+    DESIGN --> CONFIG["A05: secure defaults, no debug, no public actuator"]
+  end
+  EDGE --> AUTH
+  CONFIG --> CRYPTO["A02: Argon2id password, AES-GCM data, TLS"]
+  CRYPTO --> DB[("Database and storage")]
+  CONFIG --> OUT["Outbound fetch: A10 allowlist and resolved IP check"]
+  BUILD["CI/CD and dependencies: A06 and A08"] -.-> APPZ
+  APPZ -.-> LOG["A09: structured logs, redaction, alerts to SIEM"]
+```
+
 | Principle | Practical meaning |
 | :--- | :--- |
 | Measure by **risk**, not CVE | a missing control is more dangerous than a single bug |
@@ -133,6 +150,29 @@ if (!target.startsWith(base)) throw new IllegalArgumentException("invalid path")
 > **Pitfall:** `@PreAuthorize` on a controller is often bypassed because another endpoint
 > (internal, actuator, graphql) maps the same service without the annotation. Test every route.
 
+```mermaid
+sequenceDiagram
+  participant U as User A with valid JWT
+  participant API as Controller
+  participant POL as Authorization policy
+  participant DB as orders table
+
+  U->>API: GET /api/orders/9001 with Bearer token
+  API->>POL: verify signature, exp, aud, iss, read role from token
+  API->>DB: SELECT * FROM orders WHERE id=9001 AND owner_id=userA
+  alt row belongs to user B
+    DB-->>API: no row
+    API-->>U: 404 Not Found, do not leak existence
+  else row belongs to user A
+    DB-->>API: row
+    API-->>U: 200 OK
+  end
+  Note over API,DB: ownership is in the query, not an if after fetch
+  U->>API: GET /files?name=../../etc/passwd
+  API->>POL: normalize path, check startsWith base dir
+  POL-->>API: reject with 400
+```
+
 ---
 
 ## A02 Cryptographic Failures
@@ -178,6 +218,19 @@ byte[] ct = c.doFinal(plaintext);
 
 > **Pitfall:** encryption that accepts `insecure=true`/`skipVerify` usually spreads into
 > production through a single debug flag. Block it at the configuration level.
+
+```mermaid
+flowchart LR
+  PW["User password"] --> KDF["Argon2id with random salt, or bcrypt cost 12"]
+  KDF --> HASH[("password_hash in DB")]
+  HASH --> VERIFY["Constant-time compare"]
+  KEY["Key from KMS or Vault, with kid for rotation"] --> AES["AES-256-GCM or ChaCha20-Poly1305"]
+  NONCE["Unique 12-byte random nonce per message"] --> AES
+  PLAIN["Sensitive plaintext"] --> AES
+  AES --> CT[("nonce + ciphertext + auth tag")]
+  TLS["HTTPS, TLS 1.2+ or 1.3, HSTS"] --> NET["Data in transit"]
+  KMS[("KMS or HSM")] -.->|rotate key and revoke old kid| KEY
+```
 
 ---
 
@@ -241,6 +294,26 @@ Content-Security-Policy: default-src 'self'; script-src 'self'; object-src 'none
 > **Pitfall:** `PreparedStatement` does not protect table/column names that are concatenated.
 > For dynamic identifiers use an allowlist, not escaping.
 
+```mermaid
+flowchart TD
+  IN["Untrusted input: query, body, header, path, log field"] --> VAL["Type and allowlist validation"]
+  VAL --> SINK{"Where does the value go"}
+  SINK -->|SQL or JPQL| SQL["Parameter binding, prepared statement"]
+  SINK -->|dynamic table or column name| ID["Allowlist identifiers, never concat"]
+  SINK -->|NoSQL filter| NOSQL["Force string type, reject $ operator keys"]
+  SINK -->|OS command| OS["ProcessBuilder with argument array, no shell"]
+  SINK -->|HTML, attribute or JS| XSS["Escape by context, framework auto-escape, CSP"]
+  SINK -->|LDAP or XML| LDAP["Escape parameters, disable external entities"]
+  SINK -->|Log line| LOG["Strip newlines, structured log fields"]
+  SQL --> OK["Query executes data, not code"]
+  ID --> OK
+  NOSQL --> OK
+  OS --> OK
+  XSS --> OK
+  LDAP --> OK
+  LOG --> OK
+```
+
 ---
 
 ## A04 Insecure Design
@@ -275,6 +348,27 @@ if (!limiter.tryAcquire("login:" + username + ":" + ip, 5, Duration.ofMinutes(5)
 
 > **Pitfall:** a UI that hides a button is not access control. Every limit must be
 > enforced on the server and tested with direct requests.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant API as Auth service
+  participant DB as Token store
+  participant M as Mailer
+
+  U->>API: POST /auth/forgot-password with email
+  API->>API: rate limit per account and per IP
+  API->>DB: store hashed token, expiry 15 to 60 minutes, single use
+  API->>M: send reset link with raw token
+  Note over API,M: response is generic, do not reveal if the email exists
+  U->>API: POST /auth/reset-password token and new password
+  API->>DB: check token exists, not expired, not used
+  DB-->>API: valid
+  API->>DB: mark token used, invalidate all sessions
+  API->>DB: store new Argon2id hash
+  API-->>U: 204 No Content
+  Note over U,API: brute force protection: progressive lockout and MFA for sensitive actions
+```
 
 ---
 
@@ -317,6 +411,24 @@ add_header Content-Security-Policy "default-src 'self'" always;
 > **Pitfall:** `X-Frame-Options` does not apply across subdomains with `SAMEORIGIN`
 > ambiguous — use `frame-ancestors` in CSP.
 
+```mermaid
+flowchart LR
+  NET["Internet"] -->|443 only| WAF["WAF and reverse proxy: TLS, HSTS, CSP, nosniff"]
+  WAF --> APP["App container: non-root UID 10001, read-only FS, cap-drop ALL, no-new-privileges"]
+  subgraph PRIV["Private network only"]
+    DB[("Database: not exposed to internet")]
+    ACT["Actuator: only health, info, prometheus, protected"]
+    SECRET["Secrets from env or Vault, never in repo"]
+  end
+  APP --> DB
+  WAF -.->|block /actuator/env and /debug| ACT
+  APP --> SECRET
+  MIS["Misconfiguration that leaks"] -->|DEBUG true and stack trace| LEAK1["Error message exposes internals"]
+  MIS -->|CORS star with credentials| LEAK2["Any origin reads private responses"]
+  MIS -->|public bucket| LEAK3["Data download without auth"]
+  MIS -->|admin/admin still active| LEAK4["Full takeover"]
+```
+
 ---
 
 ## A06 Vulnerable & Outdated Components
@@ -357,6 +469,21 @@ syft app:latest -o spdx-json > sbom.json
 > **Pitfall:** an automatic `npm audit fix` can pull in major versions that change behavior.
 > Review the diff, and separate patch from major upgrades.
 
+```mermaid
+flowchart LR
+  DEV["Developer commit and lockfile"] --> CI["CI build"]
+  CI --> SCA["SCA: dependency-check, npm audit, govulncheck, cargo audit"]
+  SCA -->|HIGH or CRITICAL| FAIL["Fail the build"]
+  SCA -->|clean| SBOM["Generate SBOM: syft spdx-json"]
+  SBOM --> IMG["Image scan: trivy, grype"]
+  IMG -->|HIGH or CRITICAL| FAIL
+  IMG -->|clean| REG["Registry, immutable digest"]
+  REG --> PROD["Deploy"]
+  CVE["New CVE published"] --> MON["Renovate or Dependabot plus daily SCA"]
+  MON -->|affected package in SBOM| PATCH["Patch PR, review patch vs major"]
+  PATCH --> CI
+```
+
 ---
 
 ## A07 Identification & Authentication Failures
@@ -395,6 +522,31 @@ ResponseCookie c = ResponseCookie.from("sid", id)
 > **Pitfall:** decoding a JWT without verification (`parseClaimsJwt` vs `parseSignedClaims`) is
 > the most frequently found auth bug in reviews.
 
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant API as Auth service
+  participant RL as Rate limiter
+  participant DB as Users store
+
+  U->>API: POST /auth/login username and password over HTTPS
+  API->>RL: check 5 attempts per 5 minutes per account and IP
+  RL-->>API: allowed
+  API->>DB: load Argon2id or bcrypt hash
+  API->>API: constant-time verify, generic error message
+  alt password correct and MFA valid
+    API->>DB: create server-side session, rotate session id
+    API-->>U: Set-Cookie Secure, HttpOnly, SameSite=Lax
+  else wrong password or MFA failed
+    API-->>U: generic 401, log authn.fail with ip and reason
+  end
+  U->>API: request with session cookie
+  API->>API: check session server-side, not only the cookie signature
+  U->>API: logout
+  API->>API: delete session server-side
+  Note over API,DB: JWT alternative: pin alg, verify signature, require exp, nbf, aud, iss
+```
+
 ---
 
 ## A08 Software & Data Integrity Failures
@@ -426,6 +578,25 @@ if (!MessageDigest.isEqual(expected.getBytes(), signature.getBytes())) {
 
 > **Pitfall:** mutable `dependsOn`/tags in the pipeline enable a supply-chain attack without
 > touching your repo. Pin to a digest/SHA.
+
+```mermaid
+sequenceDiagram
+  participant P as Provider
+  participant API as Webhook endpoint
+  participant Q as Queue
+
+  P->>API: POST /webhooks/payment with signature header and timestamp
+  API->>API: reject timestamp older than 5 minutes
+  API->>API: HMAC-SHA256 of raw body with secret
+  API->>API: constant-time compare with signature header
+  alt signature valid
+    API->>Q: enqueue event with idempotency key
+    API-->>P: 202 Accepted
+  else invalid or too old
+    API-->>P: 401 Unauthorized, no processing
+  end
+  Note over API: never deserialize untrusted Java objects, parse JSON with a schema
+```
 
 ---
 
@@ -459,6 +630,18 @@ log.warn("authn.fail user={} reason={} ip={}", user, "bad_password", clientIp);
 
 > **Pitfall:** logging a token or password "for debugging" sends that credential into
 > the logging system, whose access is far broader than the database.
+
+```mermaid
+flowchart LR
+  APP["App: auth, authz, admin events"] --> RED["Redaction: drop password, token, Authorization, full PII"]
+  RED --> JSON["Structured JSON log with trace_id, user_id, tenant, ip"]
+  JSON --> STDOUT["stdout"]
+  STDOUT --> COL["Log collector"]
+  COL --> SIEM["Central SIEM: read-only for the app, tamper-resistant"]
+  SIEM --> ALERT["Alerts: mass authn.fail, 403 spike, privilege change"]
+  SIEM --> RET[("Retention 30 to 90 days")]
+  ALERT --> ONCALL["On-call investigation with NTP synchronized time"]
+```
 
 ---
 
@@ -502,6 +685,23 @@ if (addr.isLoopbackAddress() || addr.isSiteLocalAddress()
 
 > **Pitfall:** validating the host **before** DNS resolution is not enough — DNS rebinding can
 > return an internal IP. Validate the resolved IP, and pin the connection to that IP.
+
+```mermaid
+flowchart TD
+  URL["URL from client"] --> SCH{"Scheme is https"}
+  SCH -->|no, http or file or gopher| REJ["Reject 400"]
+  SCH -->|yes| HOST{"Host in allowlist"}
+  HOST -->|no| REJ
+  HOST -->|yes| DNS["Resolve DNS to IP"]
+  DNS --> IP{"Resolved IP is private, loopback, link-local or multicast"}
+  IP -->|yes, includes 169.254.169.254| REJ
+  IP -->|no| CONN["Connect to the pinned IP, do not re-resolve"]
+  CONN --> REDIR{"HTTP redirect"}
+  REDIR -->|3xx| REJ2["Do not follow, or validate each hop"]
+  REDIR -->|200| LIM["Read bounded size, timeout 2s"]
+  LIM --> OK["Return response"]
+  IP -.->|DNS rebinding: check after resolution, not before| CONN
+```
 
 ---
 
@@ -568,6 +768,23 @@ gitleaks detect --no-git -v
 
 > **Pitfall:** DAST against a production environment without permission is an unauthorized act, even
 > for a "check". Always use a dedicated staging environment and written permission.
+
+```mermaid
+flowchart LR
+  DESIGN["Feature design"] --> TM["Threat model: STRIDE or LINDDUN"]
+  TM --> CODING["Code"]
+  CODING --> PR["Pull request"]
+  PR --> SAST["SAST: semgrep OWASP rules, spotbugs, gate HIGH"]
+  PR --> SECRET["Secret scan: gitleaks"]
+  SAST --> MERGE["Merge"]
+  SECRET --> MERGE
+  MERGE --> BUILD["Build"]
+  BUILD --> SCA2["SCA: trivy fs, grype, SBOM"]
+  SCA2 --> STAGE["Staging deploy"]
+  STAGE --> DAST["DAST nightly: ZAP baseline or full scan, nuclei"]
+  DAST --> RELEASE["Release"]
+  RELEASE --> PEN["Pen test yearly or before a major release"]
+```
 
 ---
 

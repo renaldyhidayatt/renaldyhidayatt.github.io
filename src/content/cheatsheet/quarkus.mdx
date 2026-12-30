@@ -1,11 +1,11 @@
 ---
-title: "Quarkus 3.x — Cheat Sheet"
-description: "Quarkus 3.x cheat sheet: CLI & Dev Mode, simplified CDI, Panache, REST, reactive & virtual threads, config, native image, testing, observability, and the expensive build-time pitfalls."
+title: "Quarkus 4.0 — Cheat Sheet"
+description: "Quarkus 4.0 cheat sheet: CLI & Dev Mode, simplified CDI, Panache, REST, reactive & virtual threads, config, native image, testing, observability, and the expensive build-time pitfalls."
 date: "2026-10-21"
 created_at: "2026-10-21"
-updated_at: "2026-10-21"
+updated_at: "2026-12-30"
 status: "verified"
-version: "Quarkus 3.17 (LTS line)"
+version: "Quarkus 4.0.2 · Java 21+ (Java 25 recommended)"
 order: 18
 tags:
   - java
@@ -15,14 +15,15 @@ tags:
   - backend
 ---
 
-# Quarkus 3.x — Cheat Sheet
+# Quarkus 4.0 — Cheat Sheet
 
-> Target: **Java 21 (Temurin)** + **Quarkus 3.17** + **GraalVM 21**.
+> Target: **Java 21 minimum (Java 25 recommended)** + **Quarkus 4.0.2** + **GraalVM 25**.
 > Quarkus is fundamentally different from Spring: **most of the work happens at build time**, not
 > at boot. Without this mental model, almost every error will be confusing.
 
 **What's in this sheet**
 
+- What changed in Quarkus 4.0
 - CLI & Dev Mode
 - Build-time mental model (read this first)
 - Simplified CDI & injection
@@ -37,6 +38,22 @@ tags:
 - Container & JVM tuning
 - Quick comparison with Spring Boot
 - Pitfalls (must read)
+
+---
+
+## What changed in Quarkus 4.0 (vs 3.x)
+
+| Area | Change | Action |
+| :--- | :--- | :--- |
+| Baseline | Java 21 minimum, Java 25 recommended; Java 17 is no longer supported; Gradle 9.6 minimum | Upgrade the JDK and the Gradle wrapper |
+| Vert.x | Vert.x 5 and Netty 4.2; callback APIs removed; clustered event bus removed | Use `Future` APIs; remove `local` from `@ConsumeEvent` |
+| Jackson | Jackson 3: packages `tools.jackson.*`, `JsonMapper` bean, annotations stay `com.fasterxml.jackson.annotation` | Replace databind imports; `ObjectMapperCustomizer` becomes `JsonMapperBuilderCustomizer` |
+| CDI (ArC) | CDI 5.0 support; `@Reserve` replaces `@DefaultBean`; `@Eager` is a simple `@Startup` | Prefer `@Reserve` and `@Eager` |
+| HTTP | Semicolon `;` is no longer a query parameter delimiter; Brotli needs an explicit dependency; gRPC runs on the main HTTP server (port 9000 removed); HTTP/3 support added | Check query strings and gRPC ports; set `quarkus.http.use-semicolon-as-query-param-delimiter=true` if needed |
+| Config | Deprecated `*.enable` and `quarkus.log.console.json` properties are removed | Use `*.enabled`, for example `quarkus.log.console.json.enabled=true` |
+| OpenTelemetry | Metrics and logs are stable and enabled by default; default OTLP protocol is `http/protobuf` on port 4318; default trace sampler is `parentbased_traceidratio` at 10% | Point the exporter to port 4318 or set protocol `grpc`; adjust the sampler |
+| Micrometer | Prometheus client v1.x; counters use longs; some metrics are renamed | Rename queries such as `http_server_requests_duration_seconds` to `http_server_requests_seconds` |
+| Containers & native | Generated images use UBI 10 by default; `native-image.args` needs `@filename`; `quarkus.native.resources.excludes` is removed | Use `reachability-metadata.json` for excluded native resources |
 
 ---
 
@@ -64,6 +81,7 @@ quarkus extension remove resteasy-classic
 | `quarkus build` | regular build (Maven/Gradle under the hood) |
 | `quarkus info` | Quarkus, Java, GraalVM versions |
 | `quarkus ext ls` | installed extensions |
+| `quarkus update` | update Quarkus and apply migration recipes |
 
 > **Dev mode is the first place to debug.** When code changes, Quarkus only re-runs the
 > affected augmentation — not a full reboot. Above 10 seconds per reload, there is usually
@@ -87,6 +105,26 @@ config is read, reflection is replaced by generated code. The consequences:
 ```text
 mvn package  ──> augmentation ──> quarkus-app/quarkus-run.jar  (JVM)
                                └> <app>-runner (native)
+```
+
+```mermaid
+flowchart LR
+  subgraph BUILD["Build time: mvn package"]
+    SRC["Source + extensions"] --> AUG["Augmentation"]
+    AUG --> CDI["CDI beans resolved, fixed list"]
+    AUG --> REST["REST endpoints scanned"]
+    AUG --> JACK["Jackson serializers generated, no reflection"]
+    AUG --> CFG["Build properties read, @IfBuildProperty decided"]
+    AUG --> CODE["Bytecode transformed, native metadata registered"]
+  end
+
+  subgraph RUN["Runtime: java -jar"]
+    BOOT["Boot"] --> ENV["Env vars and runtime config read"]
+    ENV --> SERVE["HTTP serve"]
+  end
+
+  CODE -->|only generated beans and config exist here| BOOT
+  BOOT -.->|bean or DTO unknown at build| MISS["404 or missing field, no build error"]
 ```
 
 > **Pitfall #1:** almost every "why doesn't it work" in Quarkus stems from something that is
@@ -121,6 +159,8 @@ public class OrderService {
 | `@Dependent` | per injection point | **the default for a plain CDI class** — new instance per injection |
 | `@IfBuildProperty` / `@UnlessBuildProperty` | conditional bean | bean exists/doesn't exist based on a property **at build time** |
 | `@LookupIfProperty` | conditional bean | checked at runtime, bean still exists at build |
+| `@Reserve` | CDI 5.0 (Quarkus 4) | replacement for the deprecated `@DefaultBean`; add `@Priority(0)` |
+| `@Eager` | CDI 5.0 (Quarkus 4) | simple replacement for `@Startup` |
 
 ```java
 // Alternative bean based on a build property — not an if-else at runtime
@@ -195,6 +235,10 @@ payment-api/mp-rest/timeout=5000
 > **Pitfall #3:** a non-`Uni` resource that calls JDBC must be `@Blocking`
 > (a `@Transactional` method is usually treated as blocking automatically). Without that, a
 > blocking request on the event loop → every other request on the same worker is stalled too.
+>
+> **Quarkus 4.0:** only `&` separates query parameters (`;` no longer does), Brotli needs an
+> explicit dependency, and gRPC uses the main HTTP server (the separate port 9000 is removed).
+> HTTP/3 is supported.
 
 ---
 
@@ -352,7 +396,11 @@ public class RateLimiter {
 
 ## Reactive vs virtual threads
 
-Quarkus 3 supports two styles; **choose per endpoint**, don't mix them in one method.
+Quarkus 4 supports two styles; **choose per endpoint**, don't mix them in one method.
+Quarkus 4 can also run all blocking REST endpoints on virtual threads by default with the
+build-time property `quarkus.rest.blocking.signatures.execution.mode=virtual-thread`
+(`worker` is the default). `@Blocking`, `@NonBlocking` and `@RunOnVirtualThread` on an
+endpoint still take precedence.
 
 ```java
 // Style 1 - Reactive (Uni/Multi). Non-blocking, one event loop for many requests.
@@ -470,11 +518,19 @@ quarkus.native.additional-build-args=-H:+ReportExceptionStackTraces
 quarkus.smallrye-health.liveness-path=/q/health/live
 quarkus.smallrye-health.readiness-path=/q/health/ready
 quarkus.micrometer.export.prometheus.path=/q/metrics
-quarkus.otel.exporter.otlp.endpoint=http://alloy:4317
+# Quarkus 4: default OTLP protocol is http/protobuf on port 4318
+quarkus.otel.exporter.otlp.endpoint=http://alloy:4318
 quarkus.otel.service.name=order-service
-quarkus.log.console.json=true
+# Quarkus 4: default sampler is parentbased_traceidratio with 10%
+quarkus.otel.traces.sampler.arg=0.1
+# Quarkus 4: deprecated alias .json was removed, use .json.enabled
+quarkus.log.console.json.enabled=true
 quarkus.log.category."org.hibernate".level=INFO
 ```
+
+> **Quarkus 4.0:** OpenTelemetry metrics and logs are now enabled by default. If you also use
+> `quarkus-micrometer-registry-prometheus`, the build warns about two metrics systems; set
+> `quarkus.otel.metrics.enabled=false` when you only want Prometheus scrape.
 
 | Endpoint | Contents |
 | :--- | :--- |
@@ -492,20 +548,22 @@ quarkus.log.category."org.hibernate".level=INFO
 ## Container & JVM tuning
 
 ```dockerfile
-# Multi-stage: build in a Maven image, run on a minimal JRE
-FROM maven:3.9-eclipse-temurin-21 AS build
+# Multi-stage: build in a Maven image, run on a minimal JRE (Java 25 recommended)
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /src
 COPY pom.xml .
 RUN mvn -q dependency:go-offline
 COPY src src
 RUN mvn -q clean package -DskipTests
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 COPY --from=build /src/target/quarkus-app/ /app/
 EXPOSE 8080
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/quarkus-run.jar"]
 ```
+
+> Quarkus 4 container images generated by the Quarkus tooling use **UBI 10** by default.
 
 | Mode | Startup | RSS | Image |
 | :--- | :--- | :--- | :--- |
@@ -543,9 +601,13 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/quarkus-run.jar"]
 | Missing `@Transactional` on a Panache write | `TransactionRequiredException` | annotate at the service boundary |
 | Changing build-time config at deploy | No effect | rebuild the image |
 | Reflection in native | works on JVM, fails in native | `@RegisterForReflection` + integration test |
+| `quarkus.native.resources.excludes` | Removed in 4.0 | Use `reachability-metadata.json` |
+| Jackson 2 databind import or `ObjectMapper` CDI lookup | Compile error or wrong bean in 4.0 | Use `tools.jackson.*`, `JsonMapper` bean, `JsonMapperBuilderCustomizer` |
+| Old `quarkus.log.*.enable` or `quarkus.log.console.json` | Ignored after upgrade to 4.0 | Use the `*.enabled` property names |
 | Dev Services in production | Unexpected DB containers | disable explicitly in `%prod` |
 | `record` DTO in native | empty response | register reflection or use a plain-class DTO |
 | Expecting a fat jar | `quarkus-run.jar` fails to start | copy `quarkus-app/` or set `jar.type=uber-jar` |
 | State in a `@Dependent` bean | Cache is never hit | `@ApplicationScoped` |
 | `database.generation=update` | Schema changes silently | `validate` + Flyway |
+| Database older than the default version assumed by Quarkus 4 | Startup error about database version | Set `quarkus.datasource.db-version` or upgrade the database |
 | Health check hammering the DB | Pool exhausted, requests fail | lightweight readiness / cache it |

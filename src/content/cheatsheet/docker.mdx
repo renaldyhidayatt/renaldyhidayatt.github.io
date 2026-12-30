@@ -59,6 +59,22 @@ tags:
 
 ## Dockerfile: multi-stage
 
+```mermaid
+flowchart LR
+  subgraph BUILD["Stage: build"]
+    BASE1["FROM golang:1.26-alpine"] --> MOD["COPY go.mod go.sum + go mod download"]
+    MOD --> SRC["COPY . . + go build"]
+  end
+
+  subgraph RUNTIME["Stage: runtime (final image)"]
+    BASE2["FROM distroless/static:nonroot"] --> APP["COPY --from=build /out/app"]
+    APP --> ENTRY["USER nonroot + ENTRYPOINT"]
+  end
+
+  SRC -->|only the binary is copied| APP
+  CACHE["cache: reused while go.mod and go.sum do not change"] -.-> MOD
+```
+
 ```dockerfile
 # ---- build stage: heavy toolchain, does NOT end up in the final image ----
 FROM golang:1.26-alpine AS build
@@ -234,6 +250,28 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /out/app ./cmd/a
 ---
 
 ## Compose for local stacks
+
+```mermaid
+flowchart LR
+  subgraph HOST["Host"]
+    CLI["docker compose up"]
+  end
+
+  subgraph NET["network: superapp (bridge)"]
+    ORD["order-service"]
+    PG["postgres :5432"]
+    KFK["kafka :9092"]
+    VOL[("volume: pgdata")]
+  end
+
+  IMG["image: order-service"] -->|creates container| ORD
+  CLI -->|build + run| IMG
+  CLI -->|start| PG
+  CLI -->|start| KFK
+  ORD -->|DB_HOST=postgres| PG
+  ORD -->|KAFKA_BROKERS=kafka:9092| KFK
+  PG --> VOL
+```
 
 ```yaml
 services:

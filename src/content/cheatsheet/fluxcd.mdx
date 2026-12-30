@@ -73,6 +73,21 @@ image-reflector-controller → tags & digests from the registry
 image-automation-controller → update image ref di Git
 ```
 
+```mermaid
+flowchart LR
+  GIT["Git repo / OCI / Helm chart"] -->|fetch| SRC["source-controller"]
+  SRC -->|artifact| ART["Artifact in cluster"]
+  ART -->|sourceRef| KUST["Kustomization"]
+  ART -->|chartRef| HR["HelmRelease"]
+  KUST -->|decrypt SOPS, build, apply, health check| CLUSTER["Kubernetes API / cluster"]
+  HR -->|helm install or upgrade in memory| CLUSTER
+  CLUSTER -->|status and events| KUST
+  CLUSTER -->|status and events| HR
+  KUST -->|Alert event| NOTIF["notification-controller"]
+  HR -->|Alert event| NOTIF
+  NOTIF -->|Provider| RECV["Slack / webhook / Grafana"]
+```
+
 | Controller | CRDs it manages |
 | :--- | :--- |
 | `source-controller` | GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket |

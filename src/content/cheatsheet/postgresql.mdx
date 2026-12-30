@@ -298,6 +298,21 @@ CREATE INDEX idx_orders_status ON orders (status COLLATE "C");
 | GiST | ranges, geometry, FTS | large | lossy, needs recheck |
 | SP-GiST | prefixes, nearest | medium | long text |
 
+```mermaid
+flowchart TD
+  Q["WHERE, JOIN or ORDER BY predicate"] --> SEL{"Predicate type"}
+  SEL -->|equality or range, sortable| BT["B-tree: default, supports ORDER BY"]
+  SEL -->|equality only, small index| HS["Hash: equality only, cannot sort"]
+  SEL -->|large table ordered by time| BR["BRIN: tiny index, block ranges"]
+  SEL -->|jsonb, array, full text, trigram| GN["GIN: many keys per row, slower writes"]
+  SEL -->|range type, geometry, nearest neighbor| GI["GiST: lossy, rechecks the row"]
+  SEL -->|prefix search on text| SP["SP-GiST"]
+  BT --> COMP["Composite (a, b): column order must match query"]
+  COMP --> PART["Partial index: WHERE subset is small"]
+  PART --> COV["INCLUDE columns: enables Index Only Scan"]
+  COV --> CONC["CREATE INDEX CONCURRENTLY: no write lock, can fail and stay invalid"]
+```
+
 **Index rules that are often broken:**
 
 | Rule | Why |
@@ -329,6 +344,31 @@ WHERE NOT i.indisvalid;
 ---
 
 ## EXPLAIN & reading plans
+
+```mermaid
+flowchart LR
+  SQL["SQL text"] --> PARSE["Parser: syntax tree"]
+  PARSE --> REWRITE["Rewriter: views and rules"]
+  REWRITE --> PLAN["Planner: statistics from ANALYZE"]
+  PLAN --> COST["Cost model: seq_page_cost, random_page_cost, work_mem"]
+  COST --> SCAN{"Best scan for the table"}
+  SCAN -->|no useful index| SEQ["Seq Scan: read all pages"]
+  SCAN -->|selective range or equality| IDX["Index Scan: index then heap"]
+  SCAN -->|all columns covered by index| ONLY["Index Only Scan: uses visibility map"]
+  SCAN -->|low selectivity, many rows| BIT["Bitmap Index Scan + Bitmap Heap Scan"]
+  SEQ --> JOIN{"Join strategy"}
+  IDX --> JOIN
+  ONLY --> JOIN
+  BIT --> JOIN
+  JOIN -->|small outer side, indexed inner| NL["Nested Loop"]
+  JOIN -->|large sides| HJ["Hash Join: hash table in work_mem"]
+  JOIN -->|inputs already sorted| MJ["Merge Join"]
+  NL --> EXEC["Executor: read tuples, check MVCC visibility"]
+  HJ --> EXEC
+  MJ --> EXEC
+  EXEC --> OUT["Result: EXPLAIN ANALYZE shows actual rows, loops, buffers"]
+  OUT -.->|estimate rows far from actual| AN["ANALYZE table or create extended statistics"]
+```
 
 ```sql
 EXPLAIN (ANALYZE, BUFFERS, VERBOSE, SETTINGS) SELECT ...;
@@ -467,6 +507,24 @@ SELECT * FROM pg_stats_ext WHERE statistics_name = 'stat_orders_merchant_status'
 | `REPEATABLE READ` | dirty + non-repeatable | phantom (serialization error on write) |
 | `SERIALIZABLE` | everything | needs retry on `40001` |
 
+```mermaid
+sequenceDiagram
+  participant W1 as Worker 1
+  participant W2 as Worker 2
+  participant PG as Lock manager
+  participant ROW as Row id=1
+
+  W1->>PG: BEGIN, SELECT ... FOR UPDATE
+  PG-->>W1: row lock granted, mode RowExclusiveLock
+  W2->>PG: BEGIN, SELECT ... FOR UPDATE
+  PG-->>W2: wait for the row lock until lock_timeout
+  W1->>PG: UPDATE row, COMMIT
+  PG-->>W2: lock granted, reads the committed new version
+  Note over W1,W2: FOR UPDATE NOWAIT returns error 55P03 instead of waiting
+  Note over W1,W2: SKIP LOCKED lets W2 take the next free row, good for job queues
+  Note over W1,W2: deadlock: rows locked in different order, one transaction fails with 40P01
+```
+
 ```sql
 -- row lock for update
 SELECT * FROM accounts WHERE id = 1 FOR UPDATE;
@@ -513,6 +571,30 @@ SELECT pg_reload_conf();
 
 PostgreSQL uses MVCC: readers do not block writers. What blocks is the **row
 lock** (write lock).
+
+```mermaid
+sequenceDiagram
+  participant T1 as T1: UPDATE orders id=1
+  participant T2 as T2: SELECT READ COMMITTED
+  participant T3 as T3: SELECT REPEATABLE READ
+  participant TBL as Heap: orders (xmin, xmax, ctid)
+  participant VAC as Autovacuum
+
+  T1->>TBL: BEGIN, UPDATE row id=1
+  TBL->>TBL: new tuple xmin=T1, old tuple xmax=T1
+  Note over TBL: old version stays on disk as a dead tuple
+  T2->>TBL: BEGIN, SELECT id=1
+  TBL-->>T2: sees old tuple, T1 is not committed yet
+  T3->>TBL: BEGIN, SELECT id=1, snapshot fixed at first statement
+  TBL-->>T3: sees old tuple
+  T1->>TBL: COMMIT, transaction id marked committed
+  T2->>TBL: SELECT again, new snapshot per statement
+  TBL-->>T2: sees new tuple, non-repeatable read
+  T3->>TBL: SELECT again, same snapshot
+  TBL-->>T3: still sees old tuple, repeatable read
+  VAC->>TBL: VACUUM, remove dead tuple when no snapshot can still see it
+  Note over VAC,TBL: a long transaction keeps an old snapshot, dead tuples pile up
+```
 
 ```sql
 -- inspect version & status
@@ -784,6 +866,18 @@ CREATE TABLE regions (...) PARTITION BY LIST (region);
 | Retention | `DROP TABLE` on an old partition = instant (vs `DELETE` millions of rows) |
 | Per-partition indexes | local, smaller indexes |
 
+```mermaid
+flowchart TD
+  Q["Query with WHERE created_at in November"] --> PLAN["Planner sees the partition key in the predicate"]
+  PLAN --> PRUNE["Partition pruning: keep only orders_2026_11"]
+  PRUNE --> SCAN["Scan orders_2026_11 with its local indexes"]
+  SCAN --> RES["Result, other partitions are not touched"]
+  DETACH["Retention: ALTER TABLE orders DETACH PARTITION orders_2026_10"] --> ARC["Old data becomes a standalone table"]
+  ARC --> DROP["DROP TABLE orders_2026_10 drops the data in seconds"]
+  NEW["New month: CREATE TABLE orders_2026_12 PARTITION OF orders"] --> CAT["Parent catalog updated, old rows are not moved"]
+  CAT -.->|partition not created in time| GAP["Insert for the new month fails, no matching partition"]
+```
+
 > **Pitfall:** partitions are **not** created automatically every year. Old partitions that are never dropped = data
 > piles up. Automate partition creation (pg_partman / cron) or stale data accumulates.
 
@@ -850,6 +944,45 @@ pg_controldata /var/lib/postgresql/data | grep -E "state|Latest checkpoint"
 
 > **Pitfall:** an inactive replication slot retains WAL → **disk full**. Monitor
 > `pg_replication_slots` and `wal_size`.
+
+```mermaid
+sequenceDiagram
+  participant CL as Client
+  participant PRI as Primary: backend + walsender
+  participant WAL as WAL files
+  participant SLOT as Replication slot
+  participant REP as Replica: walreceiver
+  participant START as Replica: startup process
+  participant APP as Reader on replica
+
+  CL->>PRI: COMMIT transaction
+  PRI->>WAL: write commit record, flush to disk
+  PRI->>SLOT: advance confirmed position, retain WAL for a lagging replica
+  PRI->>REP: stream WAL records over replication connection
+  REP->>START: write WAL, update write_lsn and flush_lsn
+  START->>START: replay WAL, update replay_lsn
+  REP-->>PRI: feedback write_lsn, flush_lsn, replay_lsn
+  alt synchronous_commit = on and replica is sync_standby
+    PRI->>PRI: wait until replica flushes, then reply COMMIT to client
+  else asynchronous
+    PRI-->>CL: COMMIT returns before replica catches up
+    Note over APP,START: replica read can be stale until replay_lsn catches up
+  end
+  APP->>START: SELECT, sees data up to replay_lsn only
+  Note over PRI,SLOT: inactive slot retains WAL, the primary disk can fill up
+```
+
+```mermaid
+flowchart LR
+  TBL[("Primary: table orders")] -->|publisher reads WAL and decodes changes| PUBL["Publication my_pub"]
+  PUBL --> WS["walsender: logical decoding"]
+  WS -->|row changes, not physical pages| SUB["Subscriber apply worker"]
+  SUB --> TGT[("Subscriber: table orders")]
+  TGT --> SLT["Subscription slot tracks applied LSN"]
+  SLT --> WS
+  USE["For table subsets, cross-version upgrade, external systems"] -.-> PUBL
+  USE -.-> SUB
+```
 
 ---
 

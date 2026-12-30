@@ -56,6 +56,32 @@ tags:
 | PDB | cap on pods that may go down at once (voluntary disruption) |
 | Kustomize | templating + overlays without a template engine |
 
+### Ownership chain: Deployment → ReplicaSet → Pod
+
+```mermaid
+flowchart LR
+  subgraph CP["Control Plane"]
+    API["kube-apiserver"]
+    CM["controller-manager"]
+    SCHED["kube-scheduler"]
+  end
+
+  subgraph NODE["Worker Node"]
+    KLET["kubelet"]
+    P1["Pod 1 (container)"]
+    P2["Pod 2 (container)"]
+  end
+
+  DEP["Deployment: order-service"] -->|owns| RS["ReplicaSet: order-service-7c9d"]
+  RS -->|owns| P1
+  RS -->|owns| P2
+  CM -->|keeps replicas at 2| RS
+  API --> SCHED
+  SCHED -->|binds pod to node| KLET
+  KLET -->|starts and restarts| P1
+  KLET -->|starts and restarts| P2
+```
+
 ---
 
 ## Workload: Deployment
@@ -276,6 +302,18 @@ spec:
 | :--- | :--- | :--- | :--- | :--- |
 | Access | internal cluster | node:port | cloud LB | CNAME to another service |
 | When | default | minikube/dev | production (if there is no Ingress) | migration |
+
+### Request path: Client → Ingress → Service → Pod
+
+```mermaid
+flowchart LR
+  CLIENT["Client"] -->|HTTPS api.example.com| ING["Ingress: nginx"]
+  ING -->|path /api/orders| SVC["Service: order-service (ClusterIP)"]
+  SVC -->|selector app=order-service| EP["EndpointSlice"]
+  EP --> P1["Pod 1:8083"]
+  EP --> P2["Pod 2:8083"]
+  KPROXY["kube-proxy"] -.->|iptables / IPVS rules on every node| SVC
+```
 
 > **Pitfall:** `pathType: Prefix` with the path `/api/orders` also matches `/api/orders-legacy`.
 > Use `pathType: Exact` or an explicit trailing slash if you need precision.

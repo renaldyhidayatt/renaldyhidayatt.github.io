@@ -51,6 +51,20 @@ tags:
                                        maps  ◀─────────┴──▶ user space (read/write)
 ```
 
+```mermaid
+flowchart LR
+  SRC["C source with SEC attributes"] -->|clang -target bpf| OBJ[".bpf.o ELF + BTF"]
+  OBJ -->|loader: libbpf, bpftool, bcc| LOAD["bpf(BPF_PROG_LOAD)"]
+  LOAD --> VER["Verifier: walk all paths, bounds, bounded loops"]
+  VER -->|reject| FAIL["Load fails, error tells the line"]
+  VER -->|accept| JIT["JIT: bytecode to native"]
+  JIT --> ATT["Attach to hook: kprobe, XDP, cgroup"]
+  ATT --> RUN["Program runs on event"]
+  RUN <--> MAP["Maps: hash, array, ringbuf"]
+  MAP <--> USER["User space reads and writes"]
+  RUN -.->|fd closed or link destroyed| DET["Detach, unless pinned in bpffs"]
+```
+
 | Stage | What happens | Fails because |
 | :--- | :--- | :--- |
 | Load | loader calls `bpf(BPF_PROG_LOAD)` | insufficient privileges |
@@ -426,6 +440,19 @@ sudo bpftrace -e 'kfunc:tcp_retransmit_skb { @[args->sk->__sk_common.skc_daddr] 
 ---
 
 ## Networking (XDP, TC, socket)
+
+```mermaid
+flowchart LR
+  NIC["NIC receives packet"] --> XDP["XDP hook, driver or generic, ingress only"]
+  XDP -->|XDP_DROP| DROP["Drop, cheapest"]
+  XDP -->|XDP_TX| TX["Send back out same interface"]
+  XDP -->|XDP_REDIRECT| REDIR["Redirect to another interface or CPU"]
+  XDP -->|XDP_PASS| TCIN["TC clsact ingress"]
+  TCIN -->|allow, mirred or redirect| STACK["Kernel network stack"]
+  STACK -->|egress| TCOUT["TC clsact egress"]
+  TCOUT -->|XDP does not see egress| WIRE["NIC transmits packet"]
+  SOCK["socket filter, sockmap, sk_lookup"] -.->|L4 redirect or load balancing| STACK
+```
 
 ```c
 /* XDP: drop packets at the earliest point */
